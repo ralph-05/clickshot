@@ -506,6 +506,12 @@ export function ClickshotApp() {
         if (cancelRef.current) break
         const shot = snap()
         if (!shot) break
+        if (autoSnap) {
+          setShots(current => [...current, shot].slice(0, shotLimit))
+          accepted = true
+          continue
+        }
+
         setPendingShot(shot)
         const keep = await new Promise<boolean>(resolve => { reviewResolveRef.current = resolve })
         setPendingShot(null)
@@ -740,6 +746,45 @@ export function ClickshotApp() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [view, isCounting, runCountdown, resolveShotReview, pendingShot])
   const downloadStrip = async () => { const canvas = await renderStrip(); const url = canvas?.toDataURL('image/png'); if (!url) return; const link = document.createElement('a'); link.href = url; link.download = 'clickshot-photo-strip.png'; link.click() }
+  const saveToDeviceGallery = async () => {
+    const canvas = canvasRef.current
+    if (!canvas?.width || !canvas.height) {
+      window.alert('Your preview is still preparing. Please wait a moment and try again.')
+      return
+    }
+
+    const dataUrl = canvas.toDataURL('image/png')
+    const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
+    const binary = window.atob(base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index)
+    }
+    const file = new File([bytes], 'clickshot-photo-strip.png', { type: 'image/png' })
+    const downloadFile = () => {
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file.name
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Clickshot photo strip' })
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return
+        console.error('Could not open the device share sheet for this photo strip.', error)
+        downloadFile()
+        window.alert('Could not open the photo save menu. The PNG was downloaded instead.')
+      }
+      return
+    }
+
+    downloadFile()
+    window.alert('The PNG was downloaded. Open it and choose Save Image or Save to Photos to add it to your gallery.')
+  }
   const saveStrip = async () => {
     const canvas = await renderStrip()
     const image = canvas?.toDataURL('image/jpeg', .72)
@@ -981,7 +1026,11 @@ export function ClickshotApp() {
           </div>
           <div className="capture-row">
             <button className="primary-button capture-button" onClick={runCountdown} disabled={shots.length >= shotLimit}><Camera size={19}/>{isCounting ? 'Cancel countdown' : 'Capture Photo'}</button>
-            <label className="auto-snap"><input type="checkbox" checked={autoSnap} onChange={event => setAutoSnap(event.target.checked)}/><span className="toggle-track"/>Auto-snap {shotLimit} poses</label>
+            <label className="auto-snap" title="Automatically keep each captured photo without asking for review">
+              <input type="checkbox" checked={autoSnap} onChange={event => setAutoSnap(event.target.checked)}/>
+              <span className="toggle-track"/>
+              Auto-snap {shotLimit} poses · no review
+            </label>
             <span className="shortcuts">SPACE capture · ESC cancel</span>
           </div>
           <div className="studio-steps"><span>1. Choose frame <ChevronRight/></span><b>2. Strike a pose</b><span>3. Add your style <ChevronRight/></span><span>4. Save & share</span></div>
@@ -1088,7 +1137,57 @@ export function ClickshotApp() {
         ? <div className="saved-grid">{saved.map(strip=><article className="saved-card" key={strip.id}><img src={strip.image} alt={`Saved photo strip: ${strip.caption}`}/><div className="saved-meta"><div><strong>{strip.caption}</strong><small>{new Date(strip.createdAt).toLocaleDateString()}</small></div><button aria-label="Delete saved strip" className="icon-button" onClick={()=>void deleteSaved(strip.id)}><Trash2 size={16}/></button></div><button className="secondary-button" onClick={()=>{const a=document.createElement('a');a.href=strip.image;a.download='clickshot-strip.png';a.click()}}><Download size={15}/> Download PNG</button></article>)}</div>
         : <div className="gallery-empty"><div className="empty-camera"><ImagePlus/></div><h2>Your gallery is waiting for a first snap.</h2><p>Make a strip, then save it here to keep it close.</p><button className="primary-button" onClick={()=>startStudio()}>Start a photo booth <ChevronRight size={17}/></button></div>}
     </main>}
-    {view==='preview'&&<main className="content-page preview-page"><button className="back-link" onClick={()=>navigate('studio')}><ChevronLeft size={17}/> Back to studio</button><div className="preview-layout"><div className="strip-preview"><span className="preview-tag">HIGH-RES PREVIEW</span><canvas ref={canvasRef} aria-label="Rendered photo strip preview"/><div className="preview-actions"><button className="secondary-button" onClick={()=>navigate('studio')}><RotateCcw size={15}/> Retake photos</button><button className="secondary-button" onClick={()=>startStudio()}><Camera size={15}/> New session</button></div></div><section className="ready-card"><p className="eyebrow">✦ READY TO KEEP ✦</p><h1>Your photo strip is ready!</h1><p>Your moments, framed and ready to share. The original photos stay on this device.</p><div className="qr-box">{qrCode ? <img src={qrCode} alt="QR code linking to this browser's preview page"/> : <span role="status">Preparing QR code</span>}<span>Scan to open this preview</span></div><button className="primary-button wide-button" onClick={downloadStrip}><Download size={17}/> Download high-res PNG</button><button className="secondary-button wide-button" onClick={saveStrip}>Save to gallery</button><button className={`secondary-button wide-button gif-button ${gif?'selected':''}`} onClick={()=>setGif(!gif)}><Film size={17}/>{gif?'GIF preview on':'Create animated GIF'}<span className="beta-tag">PREVIEW</span></button>{gif&&<div className="gif-preview"><img src={shots[0]?.src||sampleStrip} alt="Animated preview of your photo strip"/><span>Animated preview · use PNG download for the full-resolution strip</span></div>}<div className="share-block"><strong>Share with friends</strong><div className="share-buttons"><button title="Copy link" aria-label="Copy link" onClick={()=>void navigator.clipboard?.writeText(shareUrl).then(()=>window.alert('Preview link copied.'))}><Link2/></button><button title="Share" aria-label="Share" onClick={()=>setShareOpen(true)}><Share2/></button><button title="Instagram" aria-label="Share a photo strip" onClick={()=>setShareOpen(true)}><Camera/></button></div></div><button className="text-action" onClick={()=>navigate('home')}><ChevronLeft size={16}/> Start a new session</button><p className="local-note"><CircleHelp size={14}/> QR and links open this preview on this device. Add Supabase later to enable public sharing.</p></section></div></main>}
+    {view === 'preview' && (
+      <main className="content-page preview-page">
+        <button className="back-link" onClick={() => navigate('studio')}><ChevronLeft size={17}/> Back to studio</button>
+        <div className="preview-layout">
+          <div className="strip-preview">
+            <span className="preview-tag">HIGH-RES PREVIEW</span>
+            <canvas ref={canvasRef} aria-label="Rendered photo strip preview"/>
+            <div className="preview-actions">
+              <button className="secondary-button" onClick={() => navigate('studio')}><RotateCcw size={15}/> Retake photos</button>
+              <button className="secondary-button" onClick={() => startStudio()}><Camera size={15}/> New session</button>
+            </div>
+          </div>
+          <section className="ready-card">
+            <p className="eyebrow">✦ READY TO KEEP ✦</p>
+            <h1>Your photo strip is ready!</h1>
+            <p>Your moments, framed and ready to share. The original photos stay on this device.</p>
+            <div className="qr-box">
+              {qrCode ? <img src={qrCode} alt="QR code linking to this browser's preview page"/> : <span role="status">Preparing QR code</span>}
+              <span>Scan to open this preview</span>
+            </div>
+            <button className="primary-button wide-button" onClick={downloadStrip}>
+              <Download size={17}/> Download high-res PNG
+            </button>
+            <button className="secondary-button wide-button" onClick={saveToDeviceGallery}>
+              <Share2 size={17}/> Save to phone gallery
+            </button>
+            <p className="device-save-hint">On phone, choose "Save Image" or "Save to Photos" in the share menu.</p>
+            <button className="secondary-button wide-button" onClick={saveStrip}>Save to Clickshot Gallery</button>
+            <button className={`secondary-button wide-button gif-button ${gif ? 'selected' : ''}`} onClick={() => setGif(!gif)}>
+              <Film size={17}/>{gif ? 'GIF preview on' : 'Create animated GIF'}<span className="beta-tag">PREVIEW</span>
+            </button>
+            {gif && (
+              <div className="gif-preview">
+                <img src={shots[0]?.src || sampleStrip} alt="Animated preview of your photo strip"/>
+                <span>Animated preview · use PNG download for the full-resolution strip</span>
+              </div>
+            )}
+            <div className="share-block">
+              <strong>Share with friends</strong>
+              <div className="share-buttons">
+                <button title="Copy link" aria-label="Copy link" onClick={() => void navigator.clipboard?.writeText(shareUrl).then(() => window.alert('Preview link copied.'))}><Link2/></button>
+                <button title="Share" aria-label="Share" onClick={() => setShareOpen(true)}><Share2/></button>
+                <button title="Instagram" aria-label="Share a photo strip" onClick={() => setShareOpen(true)}><Camera/></button>
+              </div>
+            </div>
+            <button className="text-action" onClick={() => navigate('home')}><ChevronLeft size={16}/> Start a new session</button>
+            <p className="local-note"><CircleHelp size={14}/> QR and links open this preview on this device. Add Supabase later to enable public sharing.</p>
+          </section>
+        </div>
+      </main>
+    )}
     {view==='share'&&<main className="content-page public-share"><p className="eyebrow">A CLICKSHOT KEEPSAKE</p><h1>A little moment, saved.</h1>{sharedImage?<div className="public-share-card"><img src={sharedImage} alt="Shared Clickshot photo strip"/><p>This strip is stored in the browser that created it.</p><a className="primary-button" href={sharedImage} download="clickshot-photo-strip.jpg"><Download size={16}/> Download this strip</a></div>:<div className="gallery-empty"><div className="empty-camera"><ImagePlus/></div><h2>This strip isn’t available here.</h2><p>Guest share links are local to the browser where the photo strip was created.</p><button className="primary-button" onClick={()=>navigate('home')}>Make your own strip <ChevronRight size={17}/></button></div>}</main>}
     {view==='about'&&<main className="content-page about-page"><p className="eyebrow">A BOOTH IN YOUR BROWSER</p><h1>Good light. Great company. Click.</h1><p className="content-intro">Clickshot turns a camera and a few good poses into a photo strip worth keeping.</p><div className="about-grid"><article><span>01</span><h2>Choose your frame</h2><p>Start with a filmstrip, a little nostalgia, or something more celebratory.</p></article><article><span>02</span><h2>Make it yours</h2><p>Take up to four poses, then choose a filter, sticker, caption, and date stamp.</p></article><article><span>03</span><h2>Keep the memory</h2><p>Render a high-resolution photo strip and download it or save it to this browser.</p></article></div><section className="privacy-card"><Camera/><div><h2>Your camera stays yours.</h2><p>Camera access is requested only in the studio. Photos are processed in your browser; guest sessions are not uploaded. Use Space to capture and Escape to cancel a countdown.</p></div></section><button className="primary-button" onClick={()=>startStudio()}>Start Photo Booth <ChevronRight size={17}/></button></main>}
     <footer className="footer"><button className="brand footer-brand" onClick={()=>navigate('home')}><span className="brand-word">clickshot</span><Camera size={21}/></button><span>Made for the moments in between.</span><button onClick={()=>navigate('about')}>A little about us <ChevronRight size={14}/></button></footer>
