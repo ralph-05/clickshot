@@ -12,7 +12,13 @@ type View = 'home' | 'studio' | 'templates' | 'gallery' | 'preview' | 'about' | 
 const templates = ['Classic 35mm Filmstrip', 'Vintage Polaroid', 'Bayya Family Xmas', 'Candy Cane Christmas', 'Winter Wonderland', 'New Year 2027', 'Neon Glow', 'Confetti Party', '1 Grid', '2 Grid', '3 Grid', '4 Grid']
 const gridTemplateCounts: Record<string, number> = { '1 Grid': 1, '2 Grid': 2, '3 Grid': 3, '4 Grid': 4 }
 const filters = ['Normal', 'Vintage', 'B&W', 'Warm', 'Cool', 'Retro']
-const stickerOptions = ['✦', '♥', '★', '❄', '2027']
+const stickerOptions = ['✦', '♥', '★', '❄', '2027', 'Christmas Banner', 'Christmas Tree', 'Christmas Holly', 'Happy New Year']
+const stickerImageSources: Record<string, string> = {
+  'Christmas Banner': '/merry christmas 2.png',
+  'Christmas Tree': '/merry christmas1.png',
+  'Christmas Holly': '/images.png',
+  'Happy New Year': '/happynewyear1.png',
+}
 const sampleStrip = 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-zRpmxKpEmYUCYY7x6ehqkIVY9r5snn.png'
 const studioReference = 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-uDsxOVvj8SwKKhni9U1O4aYIvpgnPz.png'
 
@@ -33,6 +39,64 @@ function getGridLayout(count: number) {
     { x: 0, y: .5, width: .5, height: .5 },
     { x: .5, y: .5, width: .5, height: .5 },
   ]
+}
+
+function loadStickerAsset(src: string): Promise<HTMLCanvasElement | null> {
+  return new Promise(resolve => {
+    const image = new Image()
+    image.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d', { willReadFrequently: true })
+      if (!context) {
+        resolve(null)
+        return
+      }
+
+      context.drawImage(image, 0, 0)
+      const imageData = context.getImageData(0, 0, canvas.width, canvas.height)
+      const { data } = imageData
+      const visited = new Uint8Array(canvas.width * canvas.height)
+      const queue = new Int32Array(canvas.width * canvas.height)
+      let queueEnd = 0
+      let queueStart = 0
+
+      const addBackgroundPixel = (index: number) => {
+        if (visited[index]) return
+        visited[index] = 1
+        const pixel = index * 4
+        const red = data[pixel]
+        const green = data[pixel + 1]
+        const blue = data[pixel + 2]
+        if (Math.min(red, green, blue) < 180 || Math.max(red, green, blue) - Math.min(red, green, blue) > 24) return
+        data[pixel + 3] = 0
+        queue[queueEnd++] = index
+      }
+
+      for (let x = 0; x < canvas.width; x++) {
+        addBackgroundPixel(x)
+        addBackgroundPixel((canvas.height - 1) * canvas.width + x)
+      }
+      for (let y = 0; y < canvas.height; y++) {
+        addBackgroundPixel(y * canvas.width)
+        addBackgroundPixel(y * canvas.width + canvas.width - 1)
+      }
+      while (queueStart < queueEnd) {
+        const index = queue[queueStart++]
+        const x = index % canvas.width
+        if (x > 0) addBackgroundPixel(index - 1)
+        if (x < canvas.width - 1) addBackgroundPixel(index + 1)
+        if (index >= canvas.width) addBackgroundPixel(index - canvas.width)
+        if (index < canvas.width * (canvas.height - 1)) addBackgroundPixel(index + canvas.width)
+      }
+
+      context.putImageData(imageData, 0, 0)
+      resolve(canvas)
+    }
+    image.onerror = () => resolve(null)
+    image.src = src
+  })
 }
 
 function getGuestStrips(): SavedStrip[] {
@@ -60,6 +124,7 @@ export function ClickshotApp() {
   const [template, setTemplate] = useState(templates[0])
   const [filter, setFilter] = useState('Normal')
   const [stickers, setStickers] = useState<string[]>([])
+  const [pendingShot, setPendingShot] = useState<Shot | null>(null)
   const [caption, setCaption] = useState('Clickshot Memories')
   const [showDate, setShowDate] = useState(true)
   const [mirror, setMirror] = useState(true)
@@ -88,6 +153,7 @@ export function ClickshotApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const reviewResolveRef = useRef<((keep: boolean) => void) | null>(null)
 
   useEffect(() => {
     setSaved(getGuestStrips())
@@ -239,6 +305,12 @@ export function ClickshotApp() {
       return
     }
 
+    if (reviewResolveRef.current) {
+      cancelRef.current = true
+      const resolve = reviewResolveRef.current
+      reviewResolveRef.current = null
+      resolve(false)
+    }
     cameraRequestRef.current += 1
     streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
@@ -275,30 +347,49 @@ export function ClickshotApp() {
     if (muted || typeof window === 'undefined') return
     try { const audio = new AudioContext(); const oscillator = audio.createOscillator(); const gain = audio.createGain(); oscillator.frequency.value = frequency; gain.gain.setValueAtTime(0.04, audio.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.14); oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + 0.14); oscillator.onended = () => void audio.close() } catch { /* Audio is optional when unavailable. */ }
   }
+  const resolveShotReview = useCallback((keep: boolean) => {
+    const resolve = reviewResolveRef.current
+    if (!resolve) return
+    reviewResolveRef.current = null
+    resolve(keep)
+  }, [])
   const snap = () => {
     const video = videoRef.current
-    if (!video || !video.videoWidth) { fileRef.current?.click(); return }
+    if (!video || !video.videoWidth) { fileRef.current?.click(); return null }
     const canvas = document.createElement('canvas'); canvas.width = video.videoWidth; canvas.height = video.videoHeight
-    const context = canvas.getContext('2d'); if (!context) return
+    const context = canvas.getContext('2d'); if (!context) return null
     if (mirror) { context.translate(canvas.width, 0); context.scale(-1, 1) }
     context.drawImage(video, 0, 0, canvas.width, canvas.height)
-    setShots(current => [...current, { id: crypto.randomUUID(), src: canvas.toDataURL('image/jpeg', 0.86) }].slice(0, 4))
+    const shot = { id: crypto.randomUUID(), src: canvas.toDataURL('image/jpeg', 0.86) }
     setFlash(true); playTone(400); window.setTimeout(() => setFlash(false), 180)
+    return shot
   }
   const runCountdown = async () => {
-    if (isCounting) { cancelRef.current = true; if (timerRef.current) clearInterval(timerRef.current); setIsCounting(false); return }
+    if (isCounting) { cancelRef.current = true; resolveShotReview(false); return }
     if (!cameraActive) { fileRef.current?.click(); return }
     cancelRef.current = false
     setIsCounting(true)
     const total = autoSnap ? Math.max(0, 4 - shots.length) : 1
     for (let pose = 0; pose < total; pose++) {
-      for (let remaining = seconds; remaining > 0; remaining--) {
+      let accepted = false
+      while (!accepted && !cancelRef.current) {
+        for (let remaining = seconds; remaining > 0; remaining--) {
+          if (cancelRef.current) break
+          setCountdown(remaining); playTone(760)
+          await new Promise(resolve => { timerRef.current = setTimeout(resolve, 1000) })
+        }
         if (cancelRef.current) break
-        setCountdown(remaining); playTone(760)
-        await new Promise(resolve => { timerRef.current = setTimeout(resolve, 1000) })
+        const shot = snap()
+        if (!shot) break
+        setPendingShot(shot)
+        const keep = await new Promise<boolean>(resolve => { reviewResolveRef.current = resolve })
+        setPendingShot(null)
+        if (keep) {
+          setShots(current => [...current, shot].slice(0, 4))
+          accepted = true
+        }
       }
       if (cancelRef.current) break
-      snap()
       if (pose < total - 1) await new Promise(resolve => { timerRef.current = setTimeout(resolve, 700) })
     }
     setIsCounting(false)
@@ -408,14 +499,19 @@ export function ClickshotApp() {
       }
       drawSparkle(43, 47, 10); drawSparkle(width - 43, 47, 10); drawSparkle(43, height - 46, 10); drawSparkle(width - 43, height - 46, 10)
     }
-    const photoTop = 88
-    const photoBottom = height - 74
+    const photoTop = gridCount ? 100 : 88
+    const photoBottom = height - (gridCount ? 92 : 74)
     const photoLeft = gridCount ? 58 : 54
     const photoWidth = width - photoLeft * 2
     const photoHeight = photoBottom - photoTop
     const legacyPhotoHeight = (height - 70 - photoTop - 12 * 3 - 16) / 4
     const photoFrame = isChristmas ? '#f5e7c2' : isCandyCane ? '#b8323d' : isWinterWonderland ? '#8bb8d3' : isNewYear ? '#d6bd7d' : '#323b40'
     const loaded = await Promise.all(shots.map(shot => new Promise<HTMLImageElement>(resolve => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(image); image.src = shot.src })))
+    const loadedStickers = await Promise.all(stickers.map(sticker => {
+      const source = stickerImageSources[sticker]
+      if (!source) return Promise.resolve(null)
+      return loadStickerAsset(source)
+    }))
     const slots = gridCount ? getGridLayout(gridCount) : Array.from({ length: 4 }, (_, index) => ({
       x: 0,
       y: index * ((legacyPhotoHeight + 12) / photoHeight),
@@ -429,11 +525,71 @@ export function ClickshotApp() {
       const cellY = photoTop + slot.y * photoHeight + (gridCount ? gap / 2 : 0)
       const photoW = gridCount ? slot.width * photoWidth - gap : width - 108
       const photoH = gridCount ? slot.height * photoHeight - gap : legacyPhotoHeight
-      context.fillStyle = photoFrame
-      context.fillRect(cellX - 8, cellY - 8, photoW + 16, photoH + 16)
+      context.save()
+      context.shadowColor = gridCount ? 'rgba(0,0,0,.32)' : 'transparent'
+      context.shadowBlur = gridCount ? 18 : 0
+      context.shadowOffsetY = gridCount ? 7 : 0
+      context.fillStyle = gridCount ? (isWinterWonderland ? '#f5f8f8' : '#f2eadb') : photoFrame
+      context.beginPath()
+      context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, gridCount ? 16 : 0)
+      context.fill()
+      context.restore()
+      if (gridCount) {
+        context.strokeStyle = isNewYear ? '#d6bd7d' : 'rgba(213,190,133,.75)'
+        context.lineWidth = 2
+        context.beginPath()
+        context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, 16)
+        context.stroke()
+      }
       const image = loaded[i]
-      if (image?.naturalWidth) { context.save(); context.beginPath(); context.rect(cellX, cellY, photoW, photoH); context.clip(); context.filter = filter === 'B&W' ? 'grayscale(1)' : filter === 'Vintage' ? 'sepia(.45)' : filter === 'Warm' ? 'saturate(1.25)' : filter === 'Cool' ? 'hue-rotate(15deg)' : filter === 'Retro' ? 'sepia(.22) contrast(1.18)' : 'none'; const scale = Math.max(photoW / image.width, photoH / image.height); const drawW = image.width * scale; const drawH = image.height * scale; context.drawImage(image, cellX + (photoW - drawW) / 2, cellY + (photoH - drawH) / 2, drawW, drawH); context.restore() }
-      context.fillStyle = isChristmas ? '#fff2d2' : isWinterWonderland ? '#4f88ad' : isCandyCane ? '#b8323d' : isNewYear ? '#fff2c7' : '#f7e9bd'; context.font = '30px sans-serif'; context.fillText(stickers[i % Math.max(stickers.length, 1)] || '✦', cellX + photoW - 28, cellY + 34)
+      if (image?.naturalWidth) {
+        context.save()
+        context.beginPath()
+        if (gridCount) context.roundRect(cellX, cellY, photoW, photoH, 9)
+        else context.rect(cellX, cellY, photoW, photoH)
+        context.clip()
+        context.filter = filter === 'B&W' ? 'grayscale(1)' : filter === 'Vintage' ? 'sepia(.45)' : filter === 'Warm' ? 'saturate(1.25)' : filter === 'Cool' ? 'hue-rotate(15deg)' : filter === 'Retro' ? 'sepia(.22) contrast(1.18)' : 'none'
+        const scale = Math.max(photoW / image.width, photoH / image.height)
+        const drawW = image.width * scale
+        const drawH = image.height * scale
+        context.drawImage(image, cellX + (photoW - drawW) / 2, cellY + (photoH - drawH) / 2, drawW, drawH)
+        context.restore()
+      }
+      if (gridCount) {
+        context.strokeStyle = 'rgba(255,255,255,.75)'
+        context.lineWidth = 2
+        context.beginPath()
+        context.roundRect(cellX, cellY, photoW, photoH, 9)
+        context.stroke()
+      }
+      if (stickers.length) {
+        const stickerIndex = i % stickers.length
+        const sticker = stickers[stickerIndex]
+        const stickerImage = loadedStickers[stickerIndex]
+        const stickerSide = Math.min(photoW, photoH) * .26
+        const margin = Math.max(12, stickerSide * .1)
+        if (stickerImage?.width) {
+          const scale = stickerSide / Math.max(stickerImage.width, stickerImage.height)
+          const stickerWidth = stickerImage.width * scale
+          const stickerHeight = stickerImage.height * scale
+          context.save()
+          context.shadowColor = 'rgba(0,0,0,.42)'
+          context.shadowBlur = 9
+          context.shadowOffsetY = 3
+          context.drawImage(stickerImage, cellX + photoW - stickerWidth - margin, cellY + photoH - stickerHeight - margin, stickerWidth, stickerHeight)
+          context.restore()
+        } else if (!stickerImageSources[sticker]) {
+          context.save()
+          context.font = `${Math.max(24, stickerSide * .72)}px sans-serif`
+          context.textAlign = 'right'
+          context.textBaseline = 'bottom'
+          context.shadowColor = 'rgba(0,0,0,.45)'
+          context.shadowBlur = 6
+          context.fillStyle = '#fff8e4'
+          context.fillText(sticker, cellX + photoW - margin, cellY + photoH - margin)
+          context.restore()
+        }
+      }
     }
     context.fillStyle = ink; context.font = 'bold 19px sans-serif'; context.fillText(showDate ? `${caption} · ${new Date().toLocaleDateString()}`.slice(0, 46) : caption.slice(0, 46), width / 2, height - 39)
     return canvas
@@ -442,12 +598,12 @@ export function ClickshotApp() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (view !== 'studio' || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
-      if (event.code === 'Space') { event.preventDefault(); if (!isCounting) void runCountdown() }
-      if (event.key === 'Escape' && isCounting) cancelRef.current = true
+      if (event.code === 'Space' && !pendingShot) { event.preventDefault(); if (!isCounting) void runCountdown() }
+      if (event.key === 'Escape' && isCounting) { cancelRef.current = true; resolveShotReview(false) }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [view, isCounting, runCountdown])
+  }, [view, isCounting, runCountdown, resolveShotReview, pendingShot])
   const downloadStrip = async () => { const canvas = await renderStrip(); const url = canvas?.toDataURL('image/png'); if (!url) return; const link = document.createElement('a'); link.href = url; link.download = 'clickshot-photo-strip.png'; link.click() }
   const saveStrip = async () => {
     const canvas = await renderStrip()
@@ -617,5 +773,16 @@ export function ClickshotApp() {
     {shareOpen&&<div className="modal-backdrop" role="presentation" onClick={()=>setShareOpen(false)}><section className="share-modal" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={e=>e.stopPropagation()}><button className="modal-close" aria-label="Close share dialog" onClick={()=>setShareOpen(false)}><X/></button><span className="modal-icon"><Share2/></span><h2 id="share-title">Send a little joy.</h2><p>This preview link works in this browser. Save a PNG to share your strip anywhere.</p><button className="primary-button wide-button" onClick={()=>void navigator.clipboard?.writeText(shareUrl).then(()=>{setShareOpen(false);window.alert('Preview link copied.')})}><Link2 size={17}/> Copy preview link</button><button className="secondary-button wide-button" onClick={()=>void downloadStrip()}><Download size={16}/> Download your strip</button></section></div>}
     <div className="sr-only" aria-live="polite">{isCounting?`Photo in ${countdown}`:''}{flash?'Photo captured':''}</div>
     <input className="sr-only" ref={fileRef} type="file" accept="image/*" multiple onChange={e=>onFiles(e.target.files)}/>
+    {pendingShot && <div className="modal-backdrop">
+      <section className="share-modal photo-review-modal" role="dialog" aria-modal="true" aria-labelledby="photo-review-title">
+        <h2 id="photo-review-title">Review your photo</h2>
+        <p>Retake it or keep it in your strip.</p>
+        <img src={pendingShot.src} alt="Preview of the photo you just captured"/>
+        <div className="photo-review-actions">
+          <button className="secondary-button" type="button" onClick={() => resolveShotReview(false)}>Retake</button>
+          <button className="primary-button" type="button" autoFocus onClick={() => resolveShotReview(true)}>Use this photo</button>
+        </div>
+      </section>
+    </div>}
   </div>
 }
