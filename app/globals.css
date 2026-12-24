@@ -331,11 +331,19 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .grid-style-preview[data-count="3"] i:nth-child(3) { grid-column: 1 / -1; }
 @media (max-width: 1040px) {
   .customize-panel>.grid-style-section { grid-column: 1 / -1; }
+  .customize-panel>.orientation-section { grid-column: 1 / -1; }
 }
 .video-stage { aspect-ratio: 4 / 3; }
 .video-stage video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.orientation-section { margin-top: 14px; }
+.orientation-section h3 { margin-top: 0; }
+.orientation-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.orientation-options button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 44px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; background: rgba(255,255,255,.035); color: #bdc6c3; font-size: 10px; cursor: pointer; touch-action: manipulation; }
+.orientation-options button.selected { border-color: #38d2de; background: rgba(34,211,238,.09); color: #eaf7f5; }
+.orientation-ratio { margin: 6px 0 0; color: #91a0a2; font-size: 9px; }
 @media (max-width: 700px) {
   .video-stage { min-height: 0; max-height: min(56dvh, 430px); aspect-ratio: 4 / 3; }
+  .orientation-options button { min-width: 44px; min-height: 44px; }
   .camera-options label,
   .camera-options select,
   .camera-options>button { min-height: 44px; }

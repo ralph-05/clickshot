@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Download, Film, ImagePlus, Link2, Menu, RefreshCw, RotateCcw, Share2, Sparkles, Trash2, Upload, Volume2, VolumeX, X } from 'lucide-react'
+import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Download, Film, ImagePlus, Link2, Menu, RectangleHorizontal, RectangleVertical, RefreshCw, RotateCcw, Share2, Sparkles, Trash2, Upload, Volume2, VolumeX, X } from 'lucide-react'
 import { AuthControl } from '../components/auth-control'
 import { createClient } from '../lib/supabase/client'
 import { deleteSyncedStrip, saveSyncedStrip, syncGallery, type SavedStrip } from '../lib/supabase/gallery'
@@ -10,6 +10,7 @@ import { deleteSyncedStrip, saveSyncedStrip, syncGallery, type SavedStrip } from
 type Shot = { id: string; src: string }
 type View = 'home' | 'studio' | 'templates' | 'gallery' | 'preview' | 'about' | 'share'
 type CameraFacingMode = 'user' | 'environment'
+type FrameOrientation = 'portrait' | 'landscape'
 const templates = ['Classic 35mm Filmstrip', 'Vintage Polaroid Portrait', 'Vintage Polaroid Landscape', 'Bayya Family Xmas', 'Candy Cane Christmas', 'Winter Wonderland', 'New Year 2027', 'Neon Glow', 'Confetti Party', '1 Grid', '2 Grid', '3 Grid', '4 Grid']
 const gridTemplateCounts: Record<string, number> = { '1 Grid': 1, '2 Grid': 2, '3 Grid': 3, '4 Grid': 4 }
 const gridStyles = [
@@ -116,17 +117,28 @@ const stickerImageSources: Record<string, string> = {
 const sampleStrip = 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-zRpmxKpEmYUCYY7x6ehqkIVY9r5snn.png'
 const studioReference = 'https://hebbkx1anhila5yf.public.blob.vercel-storage.com/image-uDsxOVvj8SwKKhni9U1O4aYIvpgnPz.png'
 
-function getGridLayout(count: number) {
+function getGridLayout(count: number, isLandscape: boolean) {
   if (count === 1) return [{ x: 0, y: 0, width: 1, height: 1 }]
-  if (count === 2) return [
-    { x: 0, y: 0, width: .5, height: 1 },
-    { x: .5, y: 0, width: .5, height: 1 },
-  ]
-  if (count === 3) return [
-    { x: 0, y: 0, width: .5, height: .5 },
-    { x: .5, y: 0, width: .5, height: .5 },
-    { x: 0, y: .5, width: 1, height: .5 },
-  ]
+  if (count === 2) return isLandscape
+    ? [
+        { x: 0, y: 0, width: .5, height: 1 },
+        { x: .5, y: 0, width: .5, height: 1 },
+      ]
+    : [
+        { x: 0, y: 0, width: 1, height: .5 },
+        { x: 0, y: .5, width: 1, height: .5 },
+      ]
+  if (count === 3) return isLandscape
+    ? [
+        { x: 0, y: 0, width: .5, height: 1 },
+        { x: .5, y: 0, width: .5, height: .5 },
+        { x: .5, y: .5, width: .5, height: .5 },
+      ]
+    : [
+        { x: 0, y: 0, width: .5, height: .5 },
+        { x: .5, y: 0, width: .5, height: .5 },
+        { x: 0, y: .5, width: 1, height: .5 },
+      ]
   return [
     { x: 0, y: 0, width: .5, height: .5 },
     { x: .5, y: 0, width: .5, height: .5 },
@@ -233,6 +245,7 @@ export function ClickshotApp() {
   const [syncRetry, setSyncRetry] = useState(0)
   const [activeTab, setActiveTab] = useState('Frames')
   const [template, setTemplate] = useState(templates[0])
+  const [orientation, setOrientation] = useState<FrameOrientation>('portrait')
   const [gridStyle, setGridStyle] = useState<GridStyle>('ivory')
   const [filter, setFilter] = useState('Normal')
   const [stickers, setStickers] = useState<string[]>([])
@@ -561,14 +574,18 @@ export function ClickshotApp() {
     Array.from(files).slice(0, availableSlots).forEach(file => { if (!file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => setShots(current => [...current, { id: crypto.randomUUID(), src: String(reader.result) }].slice(0, shotLimit)); reader.readAsDataURL(file) })
   }
   const renderStrip = useCallback(async (): Promise<HTMLCanvasElement | null> => {
-    const canvas = canvasRef.current || document.createElement('canvas')
+    const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d'); if (!context) return null
     const gridCount = gridTemplateCounts[template]
     const isPolaroid = template.includes('Polaroid')
-    const isLandscapePolaroid = template === 'Vintage Polaroid Landscape'
-    const width = gridCount || isLandscapePolaroid ? 920 : 600
-    const height = isLandscapePolaroid ? 600 : 920
-    canvas.width = width; canvas.height = height
+    const isLandscape = orientation === 'landscape'
+    const isLandscapeFilmstrip = isLandscape && !gridCount && !isPolaroid
+    const width = isLandscape ? 900 : 600
+    const height = isLandscape ? 600 : 900
+    const exportScale = 2
+    canvas.width = width * exportScale
+    canvas.height = height * exportScale
+    context.scale(exportScale, exportScale)
     const isChristmas = template === 'Bayya Family Xmas' || (Boolean(gridCount) && gridStyle === 'family-xmas')
     const isCandyCane = template === 'Candy Cane Christmas' || (Boolean(gridCount) && gridStyle === 'candy-cane')
     const isWinterWonderland = template === 'Winter Wonderland' || (Boolean(gridCount) && gridStyle === 'winter-wonderland')
@@ -606,8 +623,8 @@ export function ClickshotApp() {
         context.restore()
       }
       context.save(); context.strokeStyle = '#285c43'; context.lineWidth = 6; context.lineCap = 'round'
-      context.beginPath(); context.moveTo(60, 48); context.bezierCurveTo(145, 76, 210, 30, 300, 50); context.bezierCurveTo(390, 70, 455, 32, 540, 48); context.stroke()
-      context.beginPath(); context.moveTo(60, height - 46); context.bezierCurveTo(145, height - 24, 210, height - 67, 300, height - 44); context.bezierCurveTo(390, height - 21, 455, height - 65, 540, height - 46); context.stroke()
+      context.beginPath(); context.moveTo(width * .1, 48); context.bezierCurveTo(width * .24, 76, width * .35, 30, width * .5, 50); context.bezierCurveTo(width * .65, 70, width * .76, 32, width * .9, 48); context.stroke()
+      context.beginPath(); context.moveTo(width * .1, height - 46); context.bezierCurveTo(width * .24, height - 24, width * .35, height - 67, width * .5, height - 44); context.bezierCurveTo(width * .65, height - 21, width * .76, height - 65, width * .9, height - 46); context.stroke()
       context.restore()
       for (let x = 86; x < width - 70; x += 44) {
         context.fillStyle = x % 2 ? '#bd4148' : '#e2c56e'; context.beginPath(); context.arc(x, 49 + Math.sin(x / 28) * 8, 5, 0, Math.PI * 2); context.fill()
@@ -627,7 +644,7 @@ export function ClickshotApp() {
         }
         context.restore()
       }
-      for (const y of [190, 420, 650, 845]) {
+      for (const y of [height * .22, height * .44, height * .66, height * .88]) {
         for (const x of [42, width - 42]) {
           context.fillStyle = '#fff8ea'; context.beginPath(); context.arc(x, y, 15, 0, Math.PI * 2); context.fill()
           context.strokeStyle = '#b8323d'; context.lineWidth = 4; context.beginPath(); context.arc(x, y, 10, -.8, Math.PI * 1.1); context.stroke()
@@ -651,8 +668,8 @@ export function ClickshotApp() {
         }
         context.restore()
       }
-      for (let i = 0; i < 9; i++) {
-        const y = 110 + i * 88
+      for (let i = 0; i < 7; i++) {
+        const y = 90 + i * ((height - 180) / 6)
         drawIceflake(43, y, i % 2 ? 11 : 8); drawIceflake(width - 43, y + 38, i % 2 ? 8 : 11)
       }
       context.fillStyle = '#4f88ad'; context.font = 'bold 16px sans-serif'; context.textAlign = 'center'
@@ -678,20 +695,27 @@ export function ClickshotApp() {
       if (!source) return Promise.resolve(null)
       return loadStickerAsset(source)
     }))
-    const slots = gridCount ? getGridLayout(gridCount) : isPolaroid ? getPolaroidLayout(isLandscapePolaroid) : Array.from({ length: 4 }, (_, index) => ({
-      x: 0,
-      y: index * ((legacyPhotoHeight + 12) / photoHeight),
-      width: 1,
-      height: legacyPhotoHeight / photoHeight,
-    }))
+    const slots = gridCount ? getGridLayout(gridCount, isLandscape) : isPolaroid ? getPolaroidLayout(isLandscape) : isLandscapeFilmstrip
+      ? Array.from({ length: 4 }, (_, index) => ({
+          x: index / 4,
+          y: 0,
+          width: .25,
+          height: 1,
+        }))
+      : Array.from({ length: 4 }, (_, index) => ({
+          x: 0,
+          y: index * ((legacyPhotoHeight + 12) / photoHeight),
+          width: 1,
+          height: legacyPhotoHeight / photoHeight,
+        }))
     const gap = gridCount ? gridPalette.gap : isPolaroid ? 24 : 12
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i]
       const hasSlotLayout = Boolean(gridCount || isPolaroid)
-      const cellX = photoLeft + slot.x * photoWidth + (hasSlotLayout ? gap / 2 : 0)
-      const cellY = photoTop + slot.y * photoHeight + (hasSlotLayout ? gap / 2 : 0)
-      const photoW = hasSlotLayout ? slot.width * photoWidth - gap : width - 108
-      const photoH = gridCount || isPolaroid ? slot.height * photoHeight - gap : legacyPhotoHeight
+      const cellX = photoLeft + slot.x * photoWidth + (hasSlotLayout || isLandscapeFilmstrip ? gap / 2 : 0)
+      const cellY = photoTop + slot.y * photoHeight + (hasSlotLayout || isLandscapeFilmstrip ? gap / 2 : 0)
+      const photoW = hasSlotLayout || isLandscapeFilmstrip ? slot.width * photoWidth - gap : width - 108
+      const photoH = hasSlotLayout ? slot.height * photoHeight - gap : isLandscapeFilmstrip ? photoHeight - gap : legacyPhotoHeight
       context.save()
       context.shadowColor = hasSlotLayout ? 'rgba(0,0,0,.32)' : 'transparent'
       context.shadowBlur = hasSlotLayout ? 18 : 0
@@ -763,8 +787,19 @@ export function ClickshotApp() {
     }
     context.fillStyle = ink; context.font = 'bold 19px sans-serif'; context.fillText(showDate ? `${caption} · ${new Date().toLocaleDateString()}`.slice(0, 46) : caption.slice(0, 46), width / 2, height - 39)
     return canvas
-  }, [caption, filter, gridStyle, shots, showDate, stickers, template])
-  useEffect(() => { if (view === 'preview' && shots.length) void renderStrip() }, [view, shots, template, gridStyle, filter, stickers, caption, showDate, renderStrip])
+  }, [caption, filter, gridStyle, orientation, shots, showDate, stickers, template])
+  useEffect(() => {
+    if (view !== 'preview' || !shots.length) return
+    let active = true
+    void renderStrip().then(rendered => {
+      const preview = canvasRef.current
+      if (!active || !preview || !rendered) return
+      preview.width = rendered.width
+      preview.height = rendered.height
+      preview.getContext('2d')?.drawImage(rendered, 0, 0)
+    })
+    return () => { active = false }
+  }, [view, shots, template, orientation, gridStyle, filter, stickers, caption, showDate, renderStrip])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (view !== 'studio' || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
@@ -776,9 +811,9 @@ export function ClickshotApp() {
   }, [view, isCounting, runCountdown, resolveShotReview, pendingShot])
   const downloadStrip = async () => { const canvas = await renderStrip(); const url = canvas?.toDataURL('image/png'); if (!url) return; const link = document.createElement('a'); link.href = url; link.download = 'clickshot-photo-strip.png'; link.click() }
   const saveToDeviceGallery = async () => {
-    const canvas = canvasRef.current
+    const canvas = await renderStrip()
     if (!canvas?.width || !canvas.height) {
-      window.alert('Your preview is still preparing. Please wait a moment and try again.')
+      window.alert('The photo strip could not be rendered. Please try again.')
       return
     }
 
@@ -889,7 +924,11 @@ export function ClickshotApp() {
       window.alert('Could not delete this strip from browser storage. Please try again.')
     }
   }
-  const startStudio = (chosen?: string) => { if (chosen) setTemplate(chosen); setShots([]); navigate('studio') }
+  const chooseTemplate = (chosen: string) => {
+    setTemplate(chosen)
+    setOrientation(chosen === 'Vintage Polaroid Landscape' ? 'landscape' : 'portrait')
+  }
+  const startStudio = (chosen?: string) => { if (chosen) chooseTemplate(chosen); setShots([]); navigate('studio') }
   const finishPreview = async () => {
     const slug = crypto.randomUUID().replaceAll('-', '').slice(0, 20)
     setShareSlug(slug)
@@ -1083,7 +1122,19 @@ export function ClickshotApp() {
           </div>
           {activeTab === 'Frames' && <>
             <h3>Choose a frame</h3>
-            <div className="frame-grid">{templates.map(item => <button className={`frame-choice ${template === item ? 'selected' : ''}`} onClick={() => setTemplate(item)} key={item}><span className={`frame-art frame-art-${getTemplateArtIndex(item)}`}><Film size={22}/>{item === 'Bayya Family Xmas' && <span>✦</span>}</span><small>{item}</small></button>)}</div>
+            <div className="frame-grid">{templates.map(item => <button className={`frame-choice ${template === item ? 'selected' : ''}`} onClick={() => chooseTemplate(item)} key={item}><span className={`frame-art frame-art-${getTemplateArtIndex(item)}`}><Film size={22}/>{item === 'Bayya Family Xmas' && <span>✦</span>}</span><small>{item}</small></button>)}</div>
+            <section className="orientation-section" aria-labelledby="orientation-title">
+              <h3 id="orientation-title">Frame orientation</h3>
+              <div className="orientation-options" role="group" aria-label="Frame orientation">
+                <button type="button" className={orientation === 'portrait' ? 'selected' : ''} aria-pressed={orientation === 'portrait'} onClick={() => setOrientation('portrait')}>
+                  <RectangleVertical size={16}/> Portrait
+                </button>
+                <button type="button" className={orientation === 'landscape' ? 'selected' : ''} aria-pressed={orientation === 'landscape'} onClick={() => setOrientation('landscape')}>
+                  <RectangleHorizontal size={16}/> Landscape
+                </button>
+              </div>
+              <p className="orientation-ratio">{orientation === 'portrait' ? '2:3 portrait ratio' : '3:2 landscape ratio'}</p>
+            </section>
             {gridTemplateCounts[template] && (
               <section className="grid-style-section" aria-labelledby="grid-style-title">
                 <h3 id="grid-style-title">Grid finish</h3>
