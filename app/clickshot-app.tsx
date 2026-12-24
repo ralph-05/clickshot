@@ -11,6 +11,59 @@ type Shot = { id: string; src: string }
 type View = 'home' | 'studio' | 'templates' | 'gallery' | 'preview' | 'about' | 'share'
 const templates = ['Classic 35mm Filmstrip', 'Vintage Polaroid Portrait', 'Vintage Polaroid Landscape', 'Bayya Family Xmas', 'Candy Cane Christmas', 'Winter Wonderland', 'New Year 2027', 'Neon Glow', 'Confetti Party', '1 Grid', '2 Grid', '3 Grid', '4 Grid']
 const gridTemplateCounts: Record<string, number> = { '1 Grid': 1, '2 Grid': 2, '3 Grid': 3, '4 Grid': 4 }
+const gridStyles = [
+  { id: 'ivory', name: 'Ivory' },
+  { id: 'noir', name: 'Noir' },
+  { id: 'gilded', name: 'Gilded' },
+  { id: 'rose', name: 'Rose' },
+] as const
+type GridStyle = typeof gridStyles[number]['id']
+const gridStylePalette: Record<GridStyle, {
+  background: string
+  band: string
+  ink: string
+  mat: string
+  border: string
+  photoBorder: string
+  gap: number
+}> = {
+  ivory: {
+    background: '#172027',
+    band: '#d6bd7d',
+    ink: '#172027',
+    mat: '#f2eadb',
+    border: 'rgba(213,190,133,.75)',
+    photoBorder: 'rgba(255,255,255,.75)',
+    gap: 14,
+  },
+  noir: {
+    background: '#111619',
+    band: '#39494d',
+    ink: '#f1f0e9',
+    mat: '#263338',
+    border: '#82979a',
+    photoBorder: 'rgba(220,239,237,.65)',
+    gap: 16,
+  },
+  gilded: {
+    background: '#241d14',
+    band: '#d7bc77',
+    ink: '#251d12',
+    mat: '#ead7a5',
+    border: '#b68c3b',
+    photoBorder: 'rgba(255,248,225,.9)',
+    gap: 18,
+  },
+  rose: {
+    background: '#302329',
+    band: '#d7a7a1',
+    ink: '#35252a',
+    mat: '#f0ddd5',
+    border: '#b7797c',
+    photoBorder: 'rgba(255,244,238,.9)',
+    gap: 14,
+  },
+}
 const filters = ['Normal', 'Vintage', 'B&W', 'Warm', 'Cool', 'Retro']
 const stickerOptions = ['✦', '♥', '★', '❄', '2027', 'Christmas Banner', 'Christmas Tree', 'Christmas Holly', 'Happy New Year']
 const stickerImageSources: Record<string, string> = {
@@ -139,6 +192,7 @@ export function ClickshotApp() {
   const [syncRetry, setSyncRetry] = useState(0)
   const [activeTab, setActiveTab] = useState('Frames')
   const [template, setTemplate] = useState(templates[0])
+  const [gridStyle, setGridStyle] = useState<GridStyle>('ivory')
   const [filter, setFilter] = useState('Normal')
   const [stickers, setStickers] = useState<string[]>([])
   const [pendingShot, setPendingShot] = useState<Shot | null>(null)
@@ -444,9 +498,10 @@ export function ClickshotApp() {
     const isCandyCane = template === 'Candy Cane Christmas'
     const isWinterWonderland = template === 'Winter Wonderland'
     const isNewYear = template === 'New Year 2027'
-    const background = isChristmas ? '#183b32' : isCandyCane ? '#fff5e5' : isWinterWonderland ? '#dceaf3' : isNewYear ? '#17223c' : isPolaroid ? '#f4f1e9' : '#172027'
-    const band = isChristmas ? '#a63843' : isCandyCane ? '#b8323d' : isWinterWonderland ? '#8bb8d3' : '#d6bd7d'
-    const ink = isChristmas ? '#fff2d2' : isCandyCane ? '#fff7e9' : isWinterWonderland ? '#173c56' : isNewYear ? '#17223c' : '#172027'
+    const gridPalette = gridStylePalette[gridStyle]
+    const background = gridCount ? gridPalette.background : isChristmas ? '#183b32' : isCandyCane ? '#fff5e5' : isWinterWonderland ? '#dceaf3' : isNewYear ? '#17223c' : isPolaroid ? '#f4f1e9' : '#172027'
+    const band = gridCount ? gridPalette.band : isChristmas ? '#a63843' : isCandyCane ? '#b8323d' : isWinterWonderland ? '#8bb8d3' : '#d6bd7d'
+    const ink = gridCount ? gridPalette.ink : isChristmas ? '#fff2d2' : isCandyCane ? '#fff7e9' : isWinterWonderland ? '#173c56' : isNewYear ? '#17223c' : '#172027'
     context.fillStyle = background; context.fillRect(0, 0, width, height)
     context.fillStyle = band; context.fillRect(20, 20, width - 40, 54); context.fillRect(20, height - 70, width - 40, 48)
     context.fillStyle = ink; context.font = 'bold 22px sans-serif'; context.textAlign = 'center'; context.fillText(caption.slice(0, 44), width / 2, 54)
@@ -554,7 +609,7 @@ export function ClickshotApp() {
       width: 1,
       height: legacyPhotoHeight / photoHeight,
     }))
-    const gap = gridCount ? 14 : isPolaroid ? 24 : 12
+    const gap = gridCount ? gridPalette.gap : isPolaroid ? 24 : 12
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i]
       const hasSlotLayout = Boolean(gridCount || isPolaroid)
@@ -566,13 +621,13 @@ export function ClickshotApp() {
       context.shadowColor = hasSlotLayout ? 'rgba(0,0,0,.32)' : 'transparent'
       context.shadowBlur = hasSlotLayout ? 18 : 0
       context.shadowOffsetY = hasSlotLayout ? 7 : 0
-      context.fillStyle = isPolaroid ? photoFrame : gridCount ? (isWinterWonderland ? '#f5f8f8' : '#f2eadb') : photoFrame
+      context.fillStyle = isPolaroid ? photoFrame : gridCount ? gridPalette.mat : photoFrame
       context.beginPath()
       context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, hasSlotLayout ? 12 : 0)
       context.fill()
       context.restore()
       if (hasSlotLayout) {
-        context.strokeStyle = isPolaroid ? 'rgba(86,75,53,.18)' : isNewYear ? '#d6bd7d' : 'rgba(213,190,133,.75)'
+        context.strokeStyle = isPolaroid ? 'rgba(86,75,53,.18)' : gridCount ? gridPalette.border : 'rgba(213,190,133,.75)'
         context.lineWidth = 2
         context.beginPath()
         context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, 12)
@@ -593,7 +648,7 @@ export function ClickshotApp() {
         context.restore()
       }
       if (hasSlotLayout) {
-        context.strokeStyle = isPolaroid ? 'rgba(86,75,53,.18)' : 'rgba(255,255,255,.75)'
+        context.strokeStyle = isPolaroid ? 'rgba(86,75,53,.18)' : gridCount ? gridPalette.photoBorder : 'rgba(255,255,255,.75)'
         context.lineWidth = 2
         context.beginPath()
         context.roundRect(cellX, cellY, photoW, photoH, 9)
@@ -633,8 +688,8 @@ export function ClickshotApp() {
     }
     context.fillStyle = ink; context.font = 'bold 19px sans-serif'; context.fillText(showDate ? `${caption} · ${new Date().toLocaleDateString()}`.slice(0, 46) : caption.slice(0, 46), width / 2, height - 39)
     return canvas
-  }, [caption, filter, shots, showDate, stickers, template])
-  useEffect(() => { if (view === 'preview' && shots.length) void renderStrip() }, [view, shots, template, filter, stickers, caption, showDate, renderStrip])
+  }, [caption, filter, gridStyle, shots, showDate, stickers, template])
+  useEffect(() => { if (view === 'preview' && shots.length) void renderStrip() }, [view, shots, template, gridStyle, filter, stickers, caption, showDate, renderStrip])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (view !== 'studio' || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return
@@ -898,6 +953,28 @@ export function ClickshotApp() {
           {activeTab === 'Frames' && <>
             <h3>Choose a frame</h3>
             <div className="frame-grid">{templates.map(item => <button className={`frame-choice ${template === item ? 'selected' : ''}`} onClick={() => setTemplate(item)} key={item}><span className={`frame-art frame-art-${getTemplateArtIndex(item)}`}><Film size={22}/>{item === 'Bayya Family Xmas' && <span>✦</span>}</span><small>{item}</small></button>)}</div>
+            {gridTemplateCounts[template] && (
+              <section className="grid-style-section" aria-labelledby="grid-style-title">
+                <h3 id="grid-style-title">Grid finish</h3>
+                <p className="grid-style-description">Choose a mat and border for your {gridTemplateCounts[template]}-photo layout.</p>
+                <div className="grid-style-options" role="group" aria-label="Grid border style">
+                  {gridStyles.map(style => (
+                    <button
+                      type="button"
+                      className={`grid-style-choice ${gridStyle === style.id ? 'selected' : ''}`}
+                      aria-pressed={gridStyle === style.id}
+                      onClick={() => setGridStyle(style.id)}
+                      key={style.id}
+                    >
+                      <span className={`grid-style-preview grid-style-preview-${style.id}`} data-count={gridTemplateCounts[template]} aria-hidden="true">
+                        <i/><i/><i/><i/>
+                      </span>
+                      <span>{style.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
           </>}
           {activeTab === 'Filters' && <>
             <h3>Make it a mood</h3>

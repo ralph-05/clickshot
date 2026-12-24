@@ -270,3 +270,56 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   }
   .topbar .mobile-menu:hover { background: #e8e6df; }
 }
+
+.grid-style-section { min-width: 0; margin-top: 8px; }
+.grid-style-section h3 { margin: 12px 0 4px; }
+.grid-style-description { margin: 0 0 10px; color: #aeb8b8; font-size: 10px; }
+.grid-style-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.grid-style-choice {
+  min-width: 0;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 10px;
+  padding: 6px;
+  background: rgba(255,255,255,.035);
+  color: #dce2df;
+  text-align: left;
+  cursor: pointer;
+  transition: background .18s, border-color .18s;
+}
+.grid-style-choice:hover { background: rgba(255,255,255,.08); }
+.grid-style-choice.selected { border-color: #38d2de; background: rgba(34,211,238,.09); }
+.grid-style-choice>span:last-child { font-size: 11px; font-weight: 650; }
+.grid-style-preview {
+  width: 44px;
+  height: 40px;
+  flex: 0 0 44px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  border: 1px solid;
+  border-radius: 6px;
+  padding: 3px;
+}
+.grid-style-preview i { min-width: 0; border: 1px solid; border-radius: 2px; }
+.grid-style-preview-ivory { border-color: #d6bd7d; background: #172027; }
+.grid-style-preview-ivory i { border-color: #fff; background: #f2eadb; }
+.grid-style-preview-noir { border-color: #82979a; background: #111619; }
+.grid-style-preview-noir i { border-color: #dcefed; background: #263338; }
+.grid-style-preview-gilded { border-color: #b68c3b; background: #241d14; }
+.grid-style-preview-gilded i { border-color: #fff8e1; background: #ead7a5; }
+.grid-style-preview-rose { border-color: #b7797c; background: #302329; }
+.grid-style-preview-rose i { border-color: #fff4ee; background: #f0ddd5; }
+.grid-style-preview[data-count="1"] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.grid-style-preview[data-count="1"] i:not(:first-child),
+.grid-style-preview[data-count="2"] i:nth-child(n+3),
+.grid-style-preview[data-count="3"] i:nth-child(4) { display: none; }
+.grid-style-preview[data-count="2"] { grid-template-rows: 1fr; }
+.grid-style-preview[data-count="3"] i:nth-child(3) { grid-column: 1 / -1; }
+@media (max-width: 1040px) {
+  .customize-panel>.grid-style-section { grid-column: 1 / -1; }
+}

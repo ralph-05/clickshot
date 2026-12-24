@@ -5,7 +5,7 @@ Clickshot is a responsive virtual photo booth for taking up to four webcam photo
 ## User flow
 
 1. Start a booth from Home or choose a template.
-2. Allow camera access or upload photos; review or retake each camera shot before adding it. Pick a frame, filter, stickers, caption, and date stamp.
+2. Allow camera access or upload photos; review or retake each camera shot before adding it. Pick a frame, filter, stickers, caption, and date stamp. For one- to four-photo grids, choose an Ivory, Noir, Gilded, or Rose mat and border finish.
 3. Choose a one-, two-, three-, or four-photo grid, preview the strip, download a PNG, or save a copy in My Gallery.
 4. Share through the browser share sheet or copy the preview link.
 
