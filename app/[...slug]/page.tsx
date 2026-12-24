@@ -12,7 +12,7 @@ export default async function NestedPage({ params }: { params: Promise<{ slug: s
     let isSignedIn = false
     try {
       const { data, error } = await supabase.auth.getUser()
-      if (error) {
+      if (error && error.name !== 'AuthSessionMissingError') {
         throw error
       }
       isSignedIn = Boolean(data.user && !data.user.is_anonymous)
