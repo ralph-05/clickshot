@@ -130,6 +130,7 @@ function storeGuestStrips(strips: SavedStrip[]) {
 
 export function ClickshotApp() {
   const [view, setView] = useState<View>('home')
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [shots, setShots] = useState<Shot[]>([])
   const [saved, setSaved] = useState<SavedStrip[]>([])
   const [userId, setUserId] = useState<string | null>(null)
@@ -171,6 +172,17 @@ export function ClickshotApp() {
   const fileRef = useRef<HTMLInputElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const reviewResolveRef = useRef<((keep: boolean) => void) | null>(null)
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMobileMenuOpen(false)
+    }
+
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [isMobileMenuOpen])
 
   useEffect(() => {
     setSaved(getGuestStrips())
@@ -726,7 +738,50 @@ export function ClickshotApp() {
     return () => { cancelled = true }
   }, [shareUrl])
   return <div className="app-shell">
-    <header className="topbar"><button className="brand" onClick={() => navigate('home')} aria-label="Clickshot home"><span className="brand-word">clickshot</span><Camera size={27} strokeWidth={3} /><span className="byline">by Rap Bayya</span></button><nav className="nav-links" aria-label="Main navigation">{(['home','gallery','templates','about'] as View[]).map(item => <button key={item} className={view === item ? 'nav-active' : ''} onClick={() => navigate(item)}>{item === 'home' ? 'Home' : item[0].toUpperCase() + item.slice(1)}</button>)}<AuthControl /></nav><button className="mobile-menu" onClick={() => navigate('gallery')} aria-label="Open gallery"><Menu /></button></header>
+    <header className="topbar">
+      <button
+        className="brand"
+        onClick={() => {
+          setIsMobileMenuOpen(false)
+          navigate('home')
+        }}
+        aria-label="Clickshot home"
+      >
+        <span className="brand-word">clickshot</span>
+        <Camera size={27} strokeWidth={3} />
+        <span className="byline">by Rap Bayya</span>
+      </button>
+      <nav
+        id="primary-navigation"
+        className={`nav-links${isMobileMenuOpen ? ' mobile-open' : ''}`}
+        aria-label="Main navigation"
+      >
+        {(['home', 'studio', 'gallery', 'templates', 'about'] as View[]).map(item => (
+          <button
+            key={item}
+            className={view === item ? 'nav-active' : ''}
+            aria-current={view === item ? 'page' : undefined}
+            onClick={() => {
+              navigate(item)
+              setIsMobileMenuOpen(false)
+            }}
+          >
+            {item === 'home' ? 'Home' : item[0].toUpperCase() + item.slice(1)}
+          </button>
+        ))}
+        <AuthControl />
+      </nav>
+      <button
+        className="mobile-menu"
+        type="button"
+        aria-controls="primary-navigation"
+        aria-expanded={isMobileMenuOpen}
+        aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        onClick={() => setIsMobileMenuOpen(open => !open)}
+      >
+        {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
+      </button>
+    </header>
     {view === 'home' && <>
       <main className="hero hero-home">
         <div className="film-mark film-one"/>

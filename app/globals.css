@@ -211,3 +211,62 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .photo-review-actions { display: flex; gap: 9px; }
 .photo-review-actions button { flex: 1; }
 .photo-review-modal .primary-button { border-color: transparent; }
+
+@media (max-width: 1100px) {
+  .topbar { height: 62px; padding-inline: 14px; }
+  .topbar .brand { min-width: 0; gap: 2px; }
+  .topbar .brand-word { font-size: 25px; }
+  .topbar .brand>svg { width: 23px; flex: 0 0 auto; }
+  .topbar .byline { display: none; }
+  .topbar .nav-links {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 12px;
+    z-index: 6;
+    display: none;
+    width: min(250px, calc(100vw - 24px));
+    align-items: stretch;
+    flex-direction: column;
+    gap: 2px;
+    border: 1px solid rgba(21, 26, 30, .12);
+    border-radius: 13px;
+    padding: 8px;
+    background: #f6f5f1;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, .22);
+  }
+  .topbar .nav-links.mobile-open { display: flex; }
+  .topbar .nav-links button:not(.sign-in) {
+    display: flex;
+    width: 100%;
+    justify-content: flex-start;
+    border-radius: 8px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+  .topbar .nav-links button.nav-active { background: #e8e6df; }
+  .topbar .nav-links .sign-in {
+    display: inline-flex;
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+  .topbar .nav-links .auth-control {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 7px;
+    margin-top: 4px;
+    border-top: 1px solid #deded8;
+    padding: 10px 4px 2px;
+  }
+  .topbar .auth-email { max-width: 100%; font-size: 12px; }
+  .topbar .mobile-menu {
+    display: inline-grid;
+    flex: 0 0 40px;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-left: 8px;
+    border-radius: 9px;
+  }
+  .topbar .mobile-menu:hover { background: #e8e6df; }
+}
