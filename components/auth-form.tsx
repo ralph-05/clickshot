@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { AuthError } from '@supabase/supabase-js'
+import { Eye, EyeOff } from 'lucide-react'
 import { createClient } from '../lib/supabase/client'
 import { isAuthRetryableFetchError } from '../lib/supabase/errors'
 
@@ -75,6 +76,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [canResendConfirmation, setCanResendConfirmation] = useState(false)
   const [isResendingConfirmation, setIsResendingConfirmation] = useState(false)
   const [showAccountCreated, setShowAccountCreated] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const isSignUp = mode === 'sign-up'
 
   useEffect(() => {
@@ -166,7 +168,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           return
         }
 
-        setFeedback('Account was created, but Supabase did not start a session. Turn off Confirm email in the Supabase Email provider settings, save the change, and try again.')
+        setFeedback(`Account created. Check ${normalizedEmail} for a confirmation link, then return here to sign in.`)
+        setCanResendConfirmation(true)
         return
       }
 
@@ -241,6 +244,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           type="email"
           autoComplete="email"
           autoCapitalize="none"
+          autoCorrect="off"
+          inputMode="email"
+          enterKeyHint="next"
           spellCheck={false}
           required
           maxLength={254}
@@ -249,17 +255,32 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         />
 
         <label htmlFor="auth-password">Password</label>
-        <input
-          id="auth-password"
-          name="password"
-          type="password"
-          autoComplete={isSignUp ? 'new-password' : 'current-password'}
-          required
-          minLength={isSignUp ? 8 : undefined}
-          maxLength={72}
-          value={password}
-          onChange={event => setPassword(event.target.value)}
-        />
+        <div className="auth-password-field">
+          <input
+            id="auth-password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete={isSignUp ? 'new-password' : 'current-password'}
+            enterKeyHint="go"
+            aria-describedby={isSignUp ? 'auth-password-hint' : undefined}
+            required
+            minLength={isSignUp ? 8 : undefined}
+            maxLength={72}
+            value={password}
+            onChange={event => setPassword(event.target.value)}
+          />
+          <button
+            className="auth-password-toggle"
+            type="button"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword(visible => !visible)}
+          >
+            {showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}
+            <span>{showPassword ? 'Hide' : 'Show'}</span>
+          </button>
+        </div>
+        {isSignUp && <p className="auth-hint" id="auth-password-hint">Use at least 8 characters.</p>}
 
         {feedback && (
           <div className="auth-feedback">
