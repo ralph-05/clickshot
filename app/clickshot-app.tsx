@@ -9,7 +9,7 @@ import { deleteSyncedStrip, saveSyncedStrip, syncGallery, type SavedStrip } from
 
 type Shot = { id: string; src: string }
 type View = 'home' | 'studio' | 'templates' | 'gallery' | 'preview' | 'about' | 'share'
-const templates = ['Classic 35mm Filmstrip', 'Vintage Polaroid', 'Bayya Family Xmas', 'Candy Cane Christmas', 'Winter Wonderland', 'New Year 2027', 'Neon Glow', 'Confetti Party', '1 Grid', '2 Grid', '3 Grid', '4 Grid']
+const templates = ['Classic 35mm Filmstrip', 'Vintage Polaroid Portrait', 'Vintage Polaroid Landscape', 'Bayya Family Xmas', 'Candy Cane Christmas', 'Winter Wonderland', 'New Year 2027', 'Neon Glow', 'Confetti Party', '1 Grid', '2 Grid', '3 Grid', '4 Grid']
 const gridTemplateCounts: Record<string, number> = { '1 Grid': 1, '2 Grid': 2, '3 Grid': 3, '4 Grid': 4 }
 const filters = ['Normal', 'Vintage', 'B&W', 'Warm', 'Cool', 'Retro']
 const stickerOptions = ['✦', '♥', '★', '❄', '2027', 'Christmas Banner', 'Christmas Tree', 'Christmas Holly', 'Happy New Year']
@@ -39,6 +39,22 @@ function getGridLayout(count: number) {
     { x: 0, y: .5, width: .5, height: .5 },
     { x: .5, y: .5, width: .5, height: .5 },
   ]
+}
+
+function getPolaroidLayout(isLandscape: boolean) {
+  return Array.from({ length: 3 }, (_, index) => isLandscape
+    ? { x: index / 3, y: 0, width: 1 / 3, height: 1 }
+    : { x: 0, y: index / 3, width: 1, height: 1 / 3 })
+}
+
+function getShotLimit(template: string) {
+  return template.includes('Polaroid') ? 3 : 4
+}
+
+function getTemplateArtIndex(template: string) {
+  if (template === 'Vintage Polaroid Landscape') return 12
+  const index = templates.indexOf(template)
+  return index > 1 ? index - 1 : index
 }
 
 function loadStickerAsset(src: string): Promise<HTMLCanvasElement | null> {
@@ -146,6 +162,7 @@ export function ClickshotApp() {
   const [shareSlug, setShareSlug] = useState('')
   const [sharedImage, setSharedImage] = useState('')
   const [qrCode, setQrCode] = useState('')
+  const shotLimit = getShotLimit(template)
   const cancelRef = useRef(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -366,10 +383,12 @@ export function ClickshotApp() {
   }
   const runCountdown = async () => {
     if (isCounting) { cancelRef.current = true; resolveShotReview(false); return }
+    const shotLimit = getShotLimit(template)
+    if (shots.length >= shotLimit) return
     if (!cameraActive) { fileRef.current?.click(); return }
     cancelRef.current = false
     setIsCounting(true)
-    const total = autoSnap ? Math.max(0, 4 - shots.length) : 1
+    const total = autoSnap ? shotLimit - shots.length : 1
     for (let pose = 0; pose < total; pose++) {
       let accepted = false
       while (!accepted && !cancelRef.current) {
@@ -385,7 +404,7 @@ export function ClickshotApp() {
         const keep = await new Promise<boolean>(resolve => { reviewResolveRef.current = resolve })
         setPendingShot(null)
         if (keep) {
-          setShots(current => [...current, shot].slice(0, 4))
+          setShots(current => [...current, shot].slice(0, shotLimit))
           accepted = true
         }
       }
@@ -396,18 +415,23 @@ export function ClickshotApp() {
   }
   const onFiles = (files: FileList | null) => {
     if (!files) return
-    Array.from(files).slice(0, 4 - shots.length).forEach(file => { if (!file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => setShots(current => [...current, { id: crypto.randomUUID(), src: String(reader.result) }].slice(0, 4)); reader.readAsDataURL(file) })
+    const shotLimit = getShotLimit(template)
+    const availableSlots = Math.max(0, shotLimit - shots.length)
+    Array.from(files).slice(0, availableSlots).forEach(file => { if (!file.type.startsWith('image/')) return; const reader = new FileReader(); reader.onload = () => setShots(current => [...current, { id: crypto.randomUUID(), src: String(reader.result) }].slice(0, shotLimit)); reader.readAsDataURL(file) })
   }
   const renderStrip = useCallback(async (): Promise<HTMLCanvasElement | null> => {
     const canvas = canvasRef.current || document.createElement('canvas')
     const context = canvas.getContext('2d'); if (!context) return null
     const gridCount = gridTemplateCounts[template]
-    const width = gridCount ? 920 : 600; const height = 920; canvas.width = width; canvas.height = height
+    const isPolaroid = template.includes('Polaroid')
+    const isLandscapePolaroid = template === 'Vintage Polaroid Landscape'
+    const width = gridCount || isLandscapePolaroid ? 920 : 600
+    const height = isLandscapePolaroid ? 600 : 920
+    canvas.width = width; canvas.height = height
     const isChristmas = template === 'Bayya Family Xmas'
     const isCandyCane = template === 'Candy Cane Christmas'
     const isWinterWonderland = template === 'Winter Wonderland'
     const isNewYear = template === 'New Year 2027'
-    const isPolaroid = template.includes('Polaroid')
     const background = isChristmas ? '#183b32' : isCandyCane ? '#fff5e5' : isWinterWonderland ? '#dceaf3' : isNewYear ? '#17223c' : isPolaroid ? '#f4f1e9' : '#172027'
     const band = isChristmas ? '#a63843' : isCandyCane ? '#b8323d' : isWinterWonderland ? '#8bb8d3' : '#d6bd7d'
     const ink = isChristmas ? '#fff2d2' : isCandyCane ? '#fff7e9' : isWinterWonderland ? '#173c56' : isNewYear ? '#17223c' : '#172027'
@@ -501,51 +525,52 @@ export function ClickshotApp() {
     }
     const photoTop = gridCount ? 100 : 88
     const photoBottom = height - (gridCount ? 92 : 74)
-    const photoLeft = gridCount ? 58 : 54
+    const photoLeft = gridCount ? 58 : isPolaroid ? 44 : 54
     const photoWidth = width - photoLeft * 2
     const photoHeight = photoBottom - photoTop
     const legacyPhotoHeight = (height - 70 - photoTop - 12 * 3 - 16) / 4
-    const photoFrame = isChristmas ? '#f5e7c2' : isCandyCane ? '#b8323d' : isWinterWonderland ? '#8bb8d3' : isNewYear ? '#d6bd7d' : '#323b40'
+    const photoFrame = isPolaroid ? '#fffdf7' : isChristmas ? '#f5e7c2' : isCandyCane ? '#b8323d' : isWinterWonderland ? '#8bb8d3' : isNewYear ? '#d6bd7d' : '#323b40'
     const loaded = await Promise.all(shots.map(shot => new Promise<HTMLImageElement>(resolve => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(image); image.src = shot.src })))
     const loadedStickers = await Promise.all(stickers.map(sticker => {
       const source = stickerImageSources[sticker]
       if (!source) return Promise.resolve(null)
       return loadStickerAsset(source)
     }))
-    const slots = gridCount ? getGridLayout(gridCount) : Array.from({ length: 4 }, (_, index) => ({
+    const slots = gridCount ? getGridLayout(gridCount) : isPolaroid ? getPolaroidLayout(isLandscapePolaroid) : Array.from({ length: 4 }, (_, index) => ({
       x: 0,
       y: index * ((legacyPhotoHeight + 12) / photoHeight),
       width: 1,
       height: legacyPhotoHeight / photoHeight,
     }))
-    const gap = gridCount ? 14 : 12
+    const gap = gridCount ? 14 : isPolaroid ? 24 : 12
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i]
-      const cellX = photoLeft + slot.x * photoWidth + (gridCount ? gap / 2 : 0)
-      const cellY = photoTop + slot.y * photoHeight + (gridCount ? gap / 2 : 0)
-      const photoW = gridCount ? slot.width * photoWidth - gap : width - 108
-      const photoH = gridCount ? slot.height * photoHeight - gap : legacyPhotoHeight
+      const hasSlotLayout = Boolean(gridCount || isPolaroid)
+      const cellX = photoLeft + slot.x * photoWidth + (hasSlotLayout ? gap / 2 : 0)
+      const cellY = photoTop + slot.y * photoHeight + (hasSlotLayout ? gap / 2 : 0)
+      const photoW = hasSlotLayout ? slot.width * photoWidth - gap : width - 108
+      const photoH = gridCount || isPolaroid ? slot.height * photoHeight - gap : legacyPhotoHeight
       context.save()
-      context.shadowColor = gridCount ? 'rgba(0,0,0,.32)' : 'transparent'
-      context.shadowBlur = gridCount ? 18 : 0
-      context.shadowOffsetY = gridCount ? 7 : 0
-      context.fillStyle = gridCount ? (isWinterWonderland ? '#f5f8f8' : '#f2eadb') : photoFrame
+      context.shadowColor = hasSlotLayout ? 'rgba(0,0,0,.32)' : 'transparent'
+      context.shadowBlur = hasSlotLayout ? 18 : 0
+      context.shadowOffsetY = hasSlotLayout ? 7 : 0
+      context.fillStyle = isPolaroid ? photoFrame : gridCount ? (isWinterWonderland ? '#f5f8f8' : '#f2eadb') : photoFrame
       context.beginPath()
-      context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, gridCount ? 16 : 0)
+      context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, hasSlotLayout ? 12 : 0)
       context.fill()
       context.restore()
-      if (gridCount) {
-        context.strokeStyle = isNewYear ? '#d6bd7d' : 'rgba(213,190,133,.75)'
+      if (hasSlotLayout) {
+        context.strokeStyle = isPolaroid ? 'rgba(86,75,53,.18)' : isNewYear ? '#d6bd7d' : 'rgba(213,190,133,.75)'
         context.lineWidth = 2
         context.beginPath()
-        context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, 16)
+        context.roundRect(cellX - 10, cellY - 10, photoW + 20, photoH + 20, 12)
         context.stroke()
       }
       const image = loaded[i]
       if (image?.naturalWidth) {
         context.save()
         context.beginPath()
-        if (gridCount) context.roundRect(cellX, cellY, photoW, photoH, 9)
+        if (hasSlotLayout) context.roundRect(cellX, cellY, photoW, photoH, 9)
         else context.rect(cellX, cellY, photoW, photoH)
         context.clip()
         context.filter = filter === 'B&W' ? 'grayscale(1)' : filter === 'Vintage' ? 'sepia(.45)' : filter === 'Warm' ? 'saturate(1.25)' : filter === 'Cool' ? 'hue-rotate(15deg)' : filter === 'Retro' ? 'sepia(.22) contrast(1.18)' : 'none'
@@ -555,8 +580,8 @@ export function ClickshotApp() {
         context.drawImage(image, cellX + (photoW - drawW) / 2, cellY + (photoH - drawH) / 2, drawW, drawH)
         context.restore()
       }
-      if (gridCount) {
-        context.strokeStyle = 'rgba(255,255,255,.75)'
+      if (hasSlotLayout) {
+        context.strokeStyle = isPolaroid ? 'rgba(86,75,53,.18)' : 'rgba(255,255,255,.75)'
         context.lineWidth = 2
         context.beginPath()
         context.roundRect(cellX, cellY, photoW, photoH, 9)
@@ -745,8 +770,130 @@ export function ClickshotApp() {
         </div>
       </section>
     </>}
-    {view === 'studio' && <main className="studio-page"><div className="page-heading"><div><p className="eyebrow">THE CLICKSHOT STUDIO</p><h1>Let’s make a little magic.</h1></div><span className="studio-status"><i/> PRIVATE SESSION</span></div><div className="studio-grid"><aside className="glass-panel shot-panel"><div className="panel-title"><div><strong>CAPTURED SHOTS</strong><span>{shots.length} / 4 snaps</span></div><button className="icon-button" aria-label="Clear all photos" onClick={()=>setShots([])}><Trash2 size={16}/></button></div><div className="shot-list">{shots.map((shot,index)=><div className="shot-thumb" key={shot.id}><img src={shot.src} alt={`Captured photo ${index+1}`}/><span>Photo #{index+1}</span><div><button aria-label={`Retake photo ${index+1}`} onClick={()=>{setShots(shots.filter(s=>s.id!==shot.id));fileRef.current?.click()}}><RotateCcw size={14}/></button><button aria-label={`Delete photo ${index+1}`} onClick={()=>setShots(shots.filter(s=>s.id!==shot.id))}><Trash2 size={14}/></button></div></div>)}{shots.length===0&&<div className="empty-shots"><Camera/><span>Your captured moments<br/>will show up here.</span></div>}</div><div className="shot-footer">UP TO FOUR POSES</div></aside><section className="glass-panel viewfinder"><div className="viewfinder-top"><span><i className={cameraActive?'':'inactive'}/>{cameraActive?'CAMERA READY':cameraStarting?'CONNECTING CAMERA':'UPLOAD MODE'}</span><button className="icon-button" onClick={()=>setMuted(!muted)} aria-label={muted?'Unmute sounds':'Mute sounds'}>{muted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button></div><div className="video-stage">{cameraStream?<video ref={videoRef} autoPlay playsInline muted className={mirror?'mirror-video':''} aria-label="Live camera preview"/>:<div className="camera-fallback"><Camera size={38}/><strong>{cameraError||'Ready when you are.'}</strong><span>Camera stays on this device.</span><button className="upload-button" onClick={()=>void startCamera(deviceId || undefined)}><Camera size={17}/> Try camera again</button><button className="upload-button" onClick={()=>fileRef.current?.click()}><Upload size={17}/> Upload photos instead</button></div>}{isCounting&&<div className="countdown-overlay" key={countdown}>{countdown}</div>}{flash&&<div className="shutter-flash"/>}<div className="frame-corner corner-tl"/><div className="frame-corner corner-tr"/><div className="frame-corner corner-bl"/><div className="frame-corner corner-br"/></div><div className="camera-options"><label><span>Camera</span><select aria-label="Camera device" value={deviceId} onChange={event=>{setDeviceId(event.target.value);void startCamera(event.target.value)}}>{cameraList.length ? cameraList.map((device,index)=><option key={device.deviceId} value={device.deviceId}>{device.label||`Camera ${index+1}`}</option>):<option>Default camera</option>}</select><ChevronDown size={13}/></label><button className={mirror?'setting-on':''} onClick={()=>setMirror(!mirror)}><span className="toggle-dot"/> Mirror camera</button><button onClick={()=>setSeconds(seconds===3?5:seconds===5?10:3)}>Timer · {seconds}s</button></div><div className="capture-row"><button className="primary-button capture-button" onClick={runCountdown} disabled={shots.length>=4}><Camera size={19}/>{isCounting?'Cancel countdown':'Capture Photo'}</button><label className="auto-snap"><input type="checkbox" checked={autoSnap} onChange={e=>setAutoSnap(e.target.checked)}/><span className="toggle-track"/>Auto-snap 4 poses</label><span className="shortcuts">SPACE capture · ESC cancel</span></div><div className="studio-steps"><span>1. Choose frame <ChevronRight/></span><b>2. Strike a pose</b><span>3. Add your style <ChevronRight/></span><span>4. Save & share</span></div></section><aside className="glass-panel customize-panel"><div className="tabs" role="tablist" aria-label="Photo customization">{['Frames','Filters','Stickers'].map(tab=><button role="tab" aria-selected={activeTab===tab} className={activeTab===tab?'tab-active':''} onClick={()=>setActiveTab(tab)} key={tab}>{tab}</button>)}</div>{activeTab==='Frames'&&<><h3>Choose a frame</h3><div className="frame-grid">{templates.map((item,i)=><button className={`frame-choice ${template===item?'selected':''}`} onClick={()=>setTemplate(item)} key={item}><span className={`frame-art frame-art-${i}`}><Film size={22}/>{i===2&&<span>✦</span>}</span><small>{item}</small></button>)}</div></>}{activeTab==='Filters'&&<><h3>Make it a mood</h3><div className="filter-list">{filters.map((item,i)=><button className={filter===item?'selected':''} onClick={()=>setFilter(item)} key={item}><span className={`filter-swatch filter-${i}`}>Aa</span><small>{item}</small></button>)}</div></>}    {activeTab==='Stickers'&&<><h3>Add a little extra</h3><div className="sticker-list">{stickerOptions.map(item=><button className={stickers.includes(item)?'selected':''} aria-pressed={stickers.includes(item)} key={item} onClick={()=>setStickers(current=>current.includes(item)?current.filter(sticker=>sticker!==item):[...current,item])}>{item}</button>)}</div><p className="dock-hint">Tap a sticker to add or remove it.</p></>}{activeTab!=='Frames'&&<div className="dock-divider"/>}<label className="caption-label">Strip caption<input value={caption} maxLength={44} onChange={e=>setCaption(e.target.value)} placeholder="Add a caption"/></label><label className="date-toggle"><input type="checkbox" checked={showDate} onChange={e=>setShowDate(e.target.checked)}/> Include date stamp</label><button className="primary-button finish-button" onClick={()=>void finishPreview()} disabled={!shots.length}>Finish & Preview <ChevronRight size={17}/></button><button className="text-action" onClick={()=>{setShots([]);navigate('studio')}}>Retake all</button></aside></div></main>}
-    {view==='templates'&&<main className="content-page"><p className="eyebrow">A FRAME FOR EVERY FEELING</p><h1>Templates & My Gallery</h1><p className="content-intro">Create a new photo booth strip or revisit the memories you’ve saved.</p><div className="gallery-tabs">{['All Templates','Classic Filmstrips','Polaroid Grids','My Saved Strips'].map(item=><button className={galleryFilter===item?'selected':''} onClick={()=>{setGalleryFilter(item);if(item==='My Saved Strips')navigate('gallery')}} key={item}>{item}</button>)}</div><h2>Choose a template</h2><div className="template-grid">{templates.filter(item=>galleryFilter==='Classic Filmstrips'?!item.includes('Polaroid')&&!gridTemplateCounts[item]:galleryFilter==='Polaroid Grids'?item.includes('Polaroid')||Boolean(gridTemplateCounts[item]):true).map((item,i)=><article className="template-card" key={item}><div className={`template-art art-${i}`}><img src={i===1?studioReference:sampleStrip} alt=""/><span>{item}</span></div><div className="template-card-copy"><div><h3>{item}</h3><p>{gridTemplateCounts[item]?`${gridTemplateCounts[item]} photo${gridTemplateCounts[item]===1?'':'s'} in a grid layout.`:'Four photos, styled your way.'}</p></div><button className="secondary-button" onClick={()=>startStudio(item)}>Use template <ChevronRight size={15}/></button></div></article>)}</div><button className="text-action gallery-link" onClick={()=>navigate('gallery')}>Browse my saved strips <ChevronRight size={16}/></button></main>}
+    {view === 'studio' && <main className="studio-page">
+      <div className="page-heading">
+        <div><p className="eyebrow">THE CLICKSHOT STUDIO</p><h1>Let’s make a little magic.</h1></div>
+        <span className="studio-status"><i/> PRIVATE SESSION</span>
+      </div>
+      <div className="studio-grid">
+        <aside className="glass-panel shot-panel">
+          <div className="panel-title">
+            <div><strong>CAPTURED SHOTS</strong><span>{shots.length} / {shotLimit} snaps</span></div>
+            <button className="icon-button" aria-label="Clear all photos" onClick={() => setShots([])}><Trash2 size={16}/></button>
+          </div>
+          <div className="shot-list">
+            {shots.map((shot, index) => (
+              <div className="shot-thumb" key={shot.id}>
+                <img src={shot.src} alt={`Captured photo ${index + 1}`}/>
+                <span>Photo #{index + 1}</span>
+                <div>
+                  <button aria-label={`Retake photo ${index + 1}`} onClick={() => { setShots(shots.filter(current => current.id !== shot.id)); fileRef.current?.click() }}><RotateCcw size={14}/></button>
+                  <button aria-label={`Delete photo ${index + 1}`} onClick={() => setShots(current => current.filter(item => item.id !== shot.id))}><Trash2 size={14}/></button>
+                </div>
+              </div>
+            ))}
+            {shots.length === 0 && <div className="empty-shots"><Camera/><span>Your captured moments<br/>will show up here.</span></div>}
+          </div>
+          <div className="shot-footer">{shots.length > shotLimit ? `FIRST ${shotLimit} PHOTOS USED IN THIS LAYOUT` : `UP TO ${shotLimit} POSES`}</div>
+        </aside>
+        <section className="glass-panel viewfinder">
+          <div className="viewfinder-top">
+            <span><i className={cameraActive ? '' : 'inactive'}/>{cameraActive ? 'CAMERA READY' : cameraStarting ? 'CONNECTING CAMERA' : 'UPLOAD MODE'}</span>
+            <button className="icon-button" onClick={() => setMuted(!muted)} aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button>
+          </div>
+          <div className="video-stage">
+            {cameraStream
+              ? <video ref={videoRef} autoPlay playsInline muted className={mirror ? 'mirror-video' : ''} aria-label="Live camera preview"/>
+              : <div className="camera-fallback">
+                  <Camera size={38}/>
+                  <strong>{cameraError || 'Ready when you are.'}</strong>
+                  <span>Camera stays on this device.</span>
+                  <button className="upload-button" onClick={() => void startCamera(deviceId || undefined)}><Camera size={17}/> Try camera again</button>
+                  <button className="upload-button" onClick={() => fileRef.current?.click()}><Upload size={17}/> Upload photos instead</button>
+                </div>}
+            {isCounting && <div className="countdown-overlay" key={countdown}>{countdown}</div>}
+            {flash && <div className="shutter-flash"/>}
+            <div className="frame-corner corner-tl"/>
+            <div className="frame-corner corner-tr"/>
+            <div className="frame-corner corner-bl"/>
+            <div className="frame-corner corner-br"/>
+          </div>
+          <div className="camera-options">
+            <label>
+              <span>Camera</span>
+              <select aria-label="Camera device" value={deviceId} onChange={event => { setDeviceId(event.target.value); void startCamera(event.target.value) }}>
+                {cameraList.length ? cameraList.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${index + 1}`}</option>) : <option>Default camera</option>}
+              </select>
+              <ChevronDown size={13}/>
+            </label>
+            <button className={mirror ? 'setting-on' : ''} onClick={() => setMirror(!mirror)}><span className="toggle-dot"/> Mirror camera</button>
+            <button onClick={() => setSeconds(seconds === 3 ? 5 : seconds === 5 ? 10 : 3)}>Timer · {seconds}s</button>
+          </div>
+          <div className="capture-row">
+            <button className="primary-button capture-button" onClick={runCountdown} disabled={shots.length >= shotLimit}><Camera size={19}/>{isCounting ? 'Cancel countdown' : 'Capture Photo'}</button>
+            <label className="auto-snap"><input type="checkbox" checked={autoSnap} onChange={event => setAutoSnap(event.target.checked)}/><span className="toggle-track"/>Auto-snap {shotLimit} poses</label>
+            <span className="shortcuts">SPACE capture · ESC cancel</span>
+          </div>
+          <div className="studio-steps"><span>1. Choose frame <ChevronRight/></span><b>2. Strike a pose</b><span>3. Add your style <ChevronRight/></span><span>4. Save & share</span></div>
+        </section>
+        <aside className="glass-panel customize-panel">
+          <div className="tabs" role="tablist" aria-label="Photo customization">
+            {['Frames', 'Filters', 'Stickers'].map(tab => <button role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? 'tab-active' : ''} onClick={() => setActiveTab(tab)} key={tab}>{tab}</button>)}
+          </div>
+          {activeTab === 'Frames' && <>
+            <h3>Choose a frame</h3>
+            <div className="frame-grid">{templates.map(item => <button className={`frame-choice ${template === item ? 'selected' : ''}`} onClick={() => setTemplate(item)} key={item}><span className={`frame-art frame-art-${getTemplateArtIndex(item)}`}><Film size={22}/>{item === 'Bayya Family Xmas' && <span>✦</span>}</span><small>{item}</small></button>)}</div>
+          </>}
+          {activeTab === 'Filters' && <>
+            <h3>Make it a mood</h3>
+            <div className="filter-list">{filters.map((item, index) => <button className={filter === item ? 'selected' : ''} onClick={() => setFilter(item)} key={item}><span className={`filter-swatch filter-${index}`}>Aa</span><small>{item}</small></button>)}</div>
+          </>}
+          {activeTab === 'Stickers' && <>
+            <h3>Add a little extra</h3>
+            <div className="sticker-list">{stickerOptions.map(item => <button className={stickers.includes(item) ? 'selected' : ''} aria-pressed={stickers.includes(item)} key={item} onClick={() => setStickers(current => current.includes(item) ? current.filter(sticker => sticker !== item) : [...current, item])}>{item}</button>)}</div>
+            <p className="dock-hint">Tap a sticker to add or remove it.</p>
+          </>}
+          {activeTab !== 'Frames' && <div className="dock-divider"/>}
+          <label className="caption-label">Strip caption<input value={caption} maxLength={44} onChange={event => setCaption(event.target.value)} placeholder="Add a caption"/></label>
+          <label className="date-toggle"><input type="checkbox" checked={showDate} onChange={event => setShowDate(event.target.checked)}/> Include date stamp</label>
+          <button className="primary-button finish-button" onClick={() => void finishPreview()} disabled={!shots.length}>Finish & Preview <ChevronRight size={17}/></button>
+          <button className="text-action" onClick={() => { setShots([]); navigate('studio') }}>Retake all</button>
+        </aside>
+      </div>
+    </main>}
+    {view === 'templates' && <main className="content-page">
+      <p className="eyebrow">A FRAME FOR EVERY FEELING</p>
+      <h1>Templates & My Gallery</h1>
+      <p className="content-intro">Create a new photo booth strip or revisit the memories you’ve saved.</p>
+      <div className="gallery-tabs">
+        {['All Templates', 'Classic Filmstrips', 'Polaroid Grids', 'My Saved Strips'].map(item => (
+          <button className={galleryFilter === item ? 'selected' : ''} onClick={() => { setGalleryFilter(item); if (item === 'My Saved Strips') navigate('gallery') }} key={item}>{item}</button>
+        ))}
+      </div>
+      <h2>Choose a template</h2>
+      <div className="template-grid">
+        {templates.filter(item => galleryFilter === 'Classic Filmstrips' ? !item.includes('Polaroid') && !gridTemplateCounts[item] : galleryFilter === 'Polaroid Grids' ? item.includes('Polaroid') || Boolean(gridTemplateCounts[item]) : true).map(item => (
+          <article className="template-card" key={item}>
+            <div className={`template-art art-${getTemplateArtIndex(item)}`}>
+              <img src={item.includes('Polaroid') ? studioReference : sampleStrip} alt=""/>
+              <span>{item}</span>
+            </div>
+            <div className="template-card-copy">
+              <div>
+                <h3>{item}</h3>
+                <p>{item.includes('Polaroid')
+                  ? `3 photos · ${item.endsWith('Landscape') ? 'Landscape' : 'Portrait'} layout.`
+                  : gridTemplateCounts[item]
+                    ? `${gridTemplateCounts[item]} photo${gridTemplateCounts[item] === 1 ? '' : 's'} in a grid layout.`
+                    : 'Four photos, styled your way.'}</p>
+              </div>
+              <button className="secondary-button" onClick={() => startStudio(item)}>Use template <ChevronRight size={15}/></button>
+            </div>
+          </article>
+        ))}
+      </div>
+      <button className="text-action gallery-link" onClick={() => navigate('gallery')}>Browse my saved strips <ChevronRight size={16}/></button>
+    </main>}
     {view === 'gallery' && <main className="content-page">
       <p className="eyebrow">YOUR LITTLE KEEPSAKES</p>
       <h1>My Gallery</h1>
