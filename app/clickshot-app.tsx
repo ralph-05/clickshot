@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Download, Film, ImagePlus, Link2, Menu, RotateCcw, Share2, Sparkles, Trash2, Upload, Volume2, VolumeX, X } from 'lucide-react'
+import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Download, Film, ImagePlus, Link2, Menu, RefreshCw, RotateCcw, Share2, Sparkles, Trash2, Upload, Volume2, VolumeX, X } from 'lucide-react'
 import { AuthControl } from '../components/auth-control'
 import { createClient } from '../lib/supabase/client'
 import { deleteSyncedStrip, saveSyncedStrip, syncGallery, type SavedStrip } from '../lib/supabase/gallery'
 
 type Shot = { id: string; src: string }
 type View = 'home' | 'studio' | 'templates' | 'gallery' | 'preview' | 'about' | 'share'
+type CameraFacingMode = 'user' | 'environment'
 const templates = ['Classic 35mm Filmstrip', 'Vintage Polaroid Portrait', 'Vintage Polaroid Landscape', 'Bayya Family Xmas', 'Candy Cane Christmas', 'Winter Wonderland', 'New Year 2027', 'Neon Glow', 'Confetti Party', '1 Grid', '2 Grid', '3 Grid', '4 Grid']
 const gridTemplateCounts: Record<string, number> = { '1 Grid': 1, '2 Grid': 2, '3 Grid': 3, '4 Grid': 4 }
 const gridStyles = [
@@ -252,6 +253,7 @@ export function ClickshotApp() {
   const [cameraStarting, setCameraStarting] = useState(false)
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null)
   const [cameraList, setCameraList] = useState<MediaDeviceInfo[]>([])
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>('user')
   const [deviceId, setDeviceId] = useState('')
   const [galleryFilter, setGalleryFilter] = useState('All Templates')
   const [shareSlug, setShareSlug] = useState('')
@@ -262,6 +264,7 @@ export function ClickshotApp() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const cameraRequestRef = useRef(0)
+  const facingModeRef = useRef<CameraFacingMode>('user')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -380,7 +383,11 @@ export function ClickshotApp() {
 
     showView()
   }
-  const startCamera = useCallback(async (wantedDevice?: string) => {
+  const startCamera = useCallback(async (
+    wantedDevice?: string,
+    wantedFacingMode: CameraFacingMode = facingModeRef.current,
+    requireFacingMode = false,
+  ) => {
     const requestId = ++cameraRequestRef.current
     streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
@@ -399,7 +406,11 @@ export function ClickshotApp() {
     setCameraStarting(true)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: wantedDevice ? { deviceId: { exact: wantedDevice } } : { facingMode: 'user' },
+        video: wantedDevice
+          ? { deviceId: { exact: wantedDevice } }
+          : requireFacingMode
+            ? { facingMode: { exact: wantedFacingMode } }
+            : { facingMode: wantedFacingMode },
         audio: false,
       })
       if (requestId !== cameraRequestRef.current) {
@@ -412,15 +423,33 @@ export function ClickshotApp() {
       const devices = await navigator.mediaDevices.enumerateDevices()
       if (requestId !== cameraRequestRef.current) return
       setCameraList(devices.filter(device => device.kind === 'videoinput'))
-      setDeviceId(stream.getVideoTracks()[0]?.getSettings().deviceId || '')
-    } catch {
+      const trackSettings = stream.getVideoTracks()[0]?.getSettings()
+      setDeviceId(trackSettings?.deviceId || '')
+      if (trackSettings?.facingMode === 'user' || trackSettings?.facingMode === 'environment') {
+        facingModeRef.current = trackSettings.facingMode
+        setFacingMode(trackSettings.facingMode)
+      }
+    } catch (error) {
       if (requestId === cameraRequestRef.current) {
         setCameraActive(false)
         setCameraStarting(false)
-        setCameraError('Camera access is unavailable. Allow camera permission or upload photos instead.')
+        setCameraError(
+          error instanceof Error && error.name === 'OverconstrainedError'
+            ? `The ${wantedFacingMode === 'environment' ? 'back' : 'front'} camera is unavailable. Choose another camera or upload photos instead.`
+            : 'Camera access is unavailable. Allow camera permission or upload photos instead.',
+        )
       }
     }
   }, [])
+
+  const flipCamera = () => {
+    const nextFacingMode = facingModeRef.current === 'user' ? 'environment' : 'user'
+    facingModeRef.current = nextFacingMode
+    setFacingMode(nextFacingMode)
+    setDeviceId('')
+    setMirror(nextFacingMode === 'user')
+    void startCamera(undefined, nextFacingMode, true)
+  }
 
   useEffect(() => {
     if (view === 'studio') {
@@ -1016,11 +1045,24 @@ export function ClickshotApp() {
           <div className="camera-options">
             <label>
               <span>Camera</span>
-              <select aria-label="Camera device" value={deviceId} onChange={event => { setDeviceId(event.target.value); void startCamera(event.target.value) }}>
+              <select
+                aria-label="Camera device"
+                value={deviceId}
+                disabled={cameraStarting || isCounting}
+                onChange={event => { setDeviceId(event.target.value); void startCamera(event.target.value) }}
+              >
                 {cameraList.length ? cameraList.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${index + 1}`}</option>) : <option>Default camera</option>}
               </select>
               <ChevronDown size={13}/>
             </label>
+            <button
+              type="button"
+              onClick={flipCamera}
+              disabled={cameraStarting || isCounting}
+              aria-label={`Switch to ${facingMode === 'user' ? 'back' : 'front'} camera`}
+            >
+              <RefreshCw size={14}/>{facingMode === 'user' ? 'Back camera' : 'Front camera'}
+            </button>
             <button className={mirror ? 'setting-on' : ''} onClick={() => setMirror(!mirror)}><span className="toggle-dot"/> Mirror camera</button>
             <button onClick={() => setSeconds(seconds === 3 ? 5 : seconds === 5 ? 10 : 3)}>Timer · {seconds}s</button>
           </div>

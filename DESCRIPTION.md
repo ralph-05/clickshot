@@ -5,7 +5,7 @@ Clickshot is a responsive virtual photo booth for taking up to four webcam photo
 ## User flow
 
 1. Start a booth from Home or choose a template.
-2. Allow camera access or upload photos; review or retake individual camera shots, or enable Auto-snap to keep each capture without review. Pick a frame, filter, stickers, caption, and date stamp. For one- to four-photo grids, choose an Ivory, Noir, Gilded, Rose, Bayya Family Xmas, Candy Cane Christmas, Winter Wonderland, or New Year 2027 mat and border finish.
+2. Allow camera access or upload photos; switch between front and rear cameras on supported devices. Review or retake individual shots, or enable Auto-snap to keep each capture without review. Pick a frame, filter, stickers, caption, and date stamp. For one- to four-photo grids, choose an Ivory, Noir, Gilded, Rose, Bayya Family Xmas, Candy Cane Christmas, Winter Wonderland, or New Year 2027 mat and border finish.
 3. Choose a one-, two-, three-, or four-photo grid, preview the strip, download a PNG, save it to the Clickshot Gallery, or use the phone share menu to save it to Photos.
 4. Share through the browser share sheet or copy the preview link.
 
