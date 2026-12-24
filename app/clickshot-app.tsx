@@ -16,6 +16,10 @@ const gridStyles = [
   { id: 'noir', name: 'Noir' },
   { id: 'gilded', name: 'Gilded' },
   { id: 'rose', name: 'Rose' },
+  { id: 'family-xmas', name: 'Bayya Family Xmas' },
+  { id: 'candy-cane', name: 'Candy Cane Christmas' },
+  { id: 'winter-wonderland', name: 'Winter Wonderland' },
+  { id: 'new-year-2027', name: 'New Year 2027' },
 ] as const
 type GridStyle = typeof gridStyles[number]['id']
 const gridStylePalette: Record<GridStyle, {
@@ -62,6 +66,42 @@ const gridStylePalette: Record<GridStyle, {
     border: '#b7797c',
     photoBorder: 'rgba(255,244,238,.9)',
     gap: 14,
+  },
+  'family-xmas': {
+    background: '#183b32',
+    band: '#a63843',
+    ink: '#fff2d2',
+    mat: '#f5e7c2',
+    border: '#a63843',
+    photoBorder: 'rgba(245,231,194,.85)',
+    gap: 14,
+  },
+  'candy-cane': {
+    background: '#fff5e5',
+    band: '#b8323d',
+    ink: '#fff7e9',
+    mat: '#fff8ea',
+    border: '#286148',
+    photoBorder: 'rgba(40,97,72,.85)',
+    gap: 14,
+  },
+  'winter-wonderland': {
+    background: '#dceaf3',
+    band: '#8bb8d3',
+    ink: '#173c56',
+    mat: '#f5f8f8',
+    border: '#8bb8d3',
+    photoBorder: 'rgba(255,255,255,.9)',
+    gap: 14,
+  },
+  'new-year-2027': {
+    background: '#17223c',
+    band: '#d6bd7d',
+    ink: '#17223c',
+    mat: '#ead7a5',
+    border: '#d6bd7d',
+    photoBorder: 'rgba(255,248,225,.9)',
+    gap: 16,
   },
 }
 const filters = ['Normal', 'Vintage', 'B&W', 'Warm', 'Cool', 'Retro']
@@ -494,10 +534,10 @@ export function ClickshotApp() {
     const width = gridCount || isLandscapePolaroid ? 920 : 600
     const height = isLandscapePolaroid ? 600 : 920
     canvas.width = width; canvas.height = height
-    const isChristmas = template === 'Bayya Family Xmas'
-    const isCandyCane = template === 'Candy Cane Christmas'
-    const isWinterWonderland = template === 'Winter Wonderland'
-    const isNewYear = template === 'New Year 2027'
+    const isChristmas = template === 'Bayya Family Xmas' || (Boolean(gridCount) && gridStyle === 'family-xmas')
+    const isCandyCane = template === 'Candy Cane Christmas' || (Boolean(gridCount) && gridStyle === 'candy-cane')
+    const isWinterWonderland = template === 'Winter Wonderland' || (Boolean(gridCount) && gridStyle === 'winter-wonderland')
+    const isNewYear = template === 'New Year 2027' || (Boolean(gridCount) && gridStyle === 'new-year-2027')
     const gridPalette = gridStylePalette[gridStyle]
     const background = gridCount ? gridPalette.background : isChristmas ? '#183b32' : isCandyCane ? '#fff5e5' : isWinterWonderland ? '#dceaf3' : isNewYear ? '#17223c' : isPolaroid ? '#f4f1e9' : '#172027'
     const band = gridCount ? gridPalette.band : isChristmas ? '#a63843' : isCandyCane ? '#b8323d' : isWinterWonderland ? '#8bb8d3' : '#d6bd7d'

@@ -292,7 +292,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 .grid-style-choice:hover { background: rgba(255,255,255,.08); }
 .grid-style-choice.selected { border-color: #38d2de; background: rgba(34,211,238,.09); }
-.grid-style-choice>span:last-child { font-size: 11px; font-weight: 650; }
+.grid-style-choice>span:last-child { font-size: 10.5px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .grid-style-preview {
   width: 44px;
   height: 40px;
@@ -314,6 +314,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .grid-style-preview-gilded i { border-color: #fff8e1; background: #ead7a5; }
 .grid-style-preview-rose { border-color: #b7797c; background: #302329; }
 .grid-style-preview-rose i { border-color: #fff4ee; background: #f0ddd5; }
+.grid-style-preview-family-xmas { border: 2px solid #a63843; background: #183b32; }
+.grid-style-preview-family-xmas i { border-color: #a63843; background: #f5e7c2; }
+.grid-style-preview-candy-cane { border: 2px solid #b8323d; background: repeating-linear-gradient(45deg, #fff5e5 0 3px, #b8323d 3px 5px); }
+.grid-style-preview-candy-cane i { border-color: #286148; background: #fff8ea; }
+.grid-style-preview-winter-wonderland { border-color: #8bb8d3; background: #dceaf3; }
+.grid-style-preview-winter-wonderland i { border-color: #fff; background: #f5f8f8; }
+.grid-style-preview-new-year-2027 { border: 2px solid #d6bd7d; background: #17223c; }
+.grid-style-preview-new-year-2027 i { border-color: #d6bd7d; background: #ead7a5; }
 .grid-style-preview[data-count="1"] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .grid-style-preview[data-count="1"] i:not(:first-child),
 .grid-style-preview[data-count="2"] i:nth-child(n+3),
