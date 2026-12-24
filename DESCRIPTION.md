@@ -1,0 +1,35 @@
+# Clickshot
+
+Clickshot is a responsive virtual photo booth for taking up to four webcam photos or uploading images, styling them as a photo strip, then downloading or keeping the result in the current browser.
+
+## User flow
+
+1. Start a booth from Home or choose a template.
+2. Allow camera access or upload photos. Pick a frame, filter, stickers, caption, and date stamp.
+3. Choose a one-, two-, three-, or four-photo grid, preview the strip, download a PNG, or save a copy in My Gallery.
+4. Share through the browser share sheet or copy the preview link.
+
+## Technology
+
+- Next.js App Router scaffold with React, TypeScript, and Tailwind CSS (the existing project scaffold is Next.js, not Vite).
+- Browser camera via `getUserMedia` and photo processing via HTML canvas.
+- Supabase Auth provides email/password accounts. Guest strips remain in `localStorage`; signed-in galleries sync strip images to private Supabase Storage and metadata to Postgres.
+- Guests may browse public pages, but the studio, preview, and personal gallery require a signed-in account.
+
+## Structure
+
+- `app/page.tsx` — client-side Clickshot views and booth interactions.
+- `app/globals.css` — responsive design, design tokens, animation, and reduced-motion behavior.
+- `app/layout.tsx` — application metadata and root layout.
+- `supabase/schema.sql` — table, storage bucket, and owner-only row-level security policies required for gallery sync.
+- `SKILL.md` — durable implementation and design instructions.
+
+## Privacy and storage
+
+Camera access is requested only when entering Studio; original captures are processed in the browser. Guest strips stay in this browser. Signing in imports guest strips into that account; new saved strips then sync privately to that account's Supabase gallery. A QR/share preview remains a local preview link, not a hosted public strip. The QR image uses a third-party QR image endpoint and encodes only the current preview URL.
+
+## Supabase Auth configuration
+
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`. For immediate sign-in after registration without confirmation email, disable Confirm email in Supabase Dashboard > Authentication > Sign In / Providers > Email. Keep Allow anonymous sign-ins disabled; protected app routes reject anonymous sessions. If email confirmation is enabled, confirmation links return to the current app origin at `/auth/callback`; add each development or deployed callback origin to Supabase Dashboard > Authentication > URL Configuration > Redirect URLs (for example, `http://192.168.56.1:3000/auth/callback` when testing from that LAN address).
+
+Run `supabase/schema.sql` in the Supabase SQL Editor to create the `photo_strips` table, private `photo-booth-strips` bucket, and owner-only access policies required for sync. The app keeps local guest copies if cloud sync fails and shows a retry action in My Gallery.
