@@ -86,10 +86,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   }, [])
 
   function getEmailRedirectTo() {
-    const redirectUrl = new URL(
-      process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
-        `${window.location.origin}/auth/callback`,
-    )
+    const redirectUrl = new URL(`${window.location.origin}/auth/callback`)
     redirectUrl.searchParams.set('next', nextPath)
     return redirectUrl.toString()
   }
